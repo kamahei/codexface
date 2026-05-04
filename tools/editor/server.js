@@ -10,6 +10,7 @@ const staticRoot = path.join(__dirname, "static");
 const designPath = path.join(repoRoot, "codex-face", "design", "face-design.json");
 const snapshotsRoot = path.join(repoRoot, "codex-face", "design", "snapshots");
 const previewsRoot = path.join(repoRoot, "codex-face", "previews");
+const codexLogsRoot = path.join(repoRoot, "codex-face", "logs", "codex-jobs");
 const drawablesRoot = path.join(repoRoot, "codex-face", "resources", "drawables");
 const compilerPath = path.join(repoRoot, "tools", "design", "compile-design.js");
 const port = Number(process.env.PORT || process.argv[2] || 5177);
@@ -124,8 +125,73 @@ function publicJob(job) {
     signal: job.signal,
     stdout: job.stdout,
     stderr: job.stderr,
-    error: job.error || ""
+    error: job.error || "",
+    logFile: job.logFile || "",
+    logError: job.logError || ""
   };
+}
+
+function safeLogTimestamp(value) {
+  return String(value).replace(/[:.]/g, "-");
+}
+
+function relativeRepoPath(filePath) {
+  return path.relative(repoRoot, filePath).split(path.sep).join("/");
+}
+
+function writeCodexLog(job, label, value = "") {
+  if (!job.logStream || job.logStream.destroyed) {
+    return;
+  }
+  job.logStream.write(`\n[${new Date().toISOString()} ${label}]\n`);
+  if (Buffer.isBuffer(value)) {
+    job.logStream.write(value);
+  } else if (value) {
+    job.logStream.write(String(value));
+  }
+  if (value && !String(value).endsWith("\n")) {
+    job.logStream.write("\n");
+  }
+}
+
+function openCodexJobLog(job, prompt) {
+  fs.mkdirSync(codexLogsRoot, { recursive: true });
+  const filename = `${safeLogTimestamp(job.startedAt)}-${job.id}.log`;
+  job.logPath = path.join(codexLogsRoot, filename);
+  job.logFile = relativeRepoPath(job.logPath);
+  job.logStream = fs.createWriteStream(job.logPath, { flags: "w", encoding: "utf8" });
+  job.logStream.on("error", (error) => {
+    job.logError = error.message;
+    job.logStream = null;
+  });
+  job.logStream.write([
+    "Codex Face Run Codex log",
+    `jobId: ${job.id}`,
+    `startedAt: ${job.startedAt}`,
+    `projectFolder: ${job.projectFolder}`,
+    `command: ${job.command}`,
+    "",
+    "[prompt]",
+    prompt.trim(),
+    ""
+  ].join("\n"));
+}
+
+function closeCodexJobLog(job) {
+  if (!job.logStream || job.logStream.destroyed) {
+    return;
+  }
+  const stream = job.logStream;
+  job.logStream = null;
+  stream.end([
+    "",
+    `[${new Date().toISOString()} summary]`,
+    `status: ${job.status}`,
+    `exitCode: ${job.exitCode}`,
+    `signal: ${job.signal}`,
+    `endedAt: ${job.endedAt || ""}`,
+    ""
+  ].join("\n"));
 }
 
 function shellQuote(value) {
@@ -178,8 +244,13 @@ function startCodexJob(projectFolder, prompt) {
     stdout: "",
     stderr: "",
     error: "",
+    logPath: "",
+    logFile: "",
+    logError: "",
+    logStream: null,
     child: null
   };
+  openCodexJobLog(job, prompt);
 
   const child = spawnCodex(args, {
     cwd: projectFolder,
@@ -190,18 +261,30 @@ function startCodexJob(projectFolder, prompt) {
   job.child = child;
   codexJobs.set(id, job);
 
-  child.stdout.on("data", (chunk) => appendJobOutput(job, "stdout", chunk));
-  child.stderr.on("data", (chunk) => appendJobOutput(job, "stderr", chunk));
+  child.stdout.on("data", (chunk) => {
+    appendJobOutput(job, "stdout", chunk);
+    writeCodexLog(job, "stdout", chunk);
+  });
+  child.stderr.on("data", (chunk) => {
+    appendJobOutput(job, "stderr", chunk);
+    writeCodexLog(job, "stderr", chunk);
+  });
+  child.stdin.on("error", (error) => {
+    writeCodexLog(job, "stdin error", error.stack || error.message);
+  });
   child.on("error", (error) => {
     job.status = "failed";
     job.error = error.message;
     job.updatedAt = new Date().toISOString();
     job.endedAt = job.updatedAt;
+    writeCodexLog(job, "error", error.stack || error.message);
+    closeCodexJobLog(job);
   });
   child.on("close", (code, signal) => {
     if (job.status === "cancelled") {
       job.exitCode = code;
       job.signal = signal;
+      closeCodexJobLog(job);
       return;
     }
     job.status = code === 0 ? "completed" : "failed";
@@ -209,6 +292,7 @@ function startCodexJob(projectFolder, prompt) {
     job.signal = signal;
     job.updatedAt = new Date().toISOString();
     job.endedAt = job.updatedAt;
+    closeCodexJobLog(job);
   });
   child.stdin.end(`${prompt.trim()}\n`);
 

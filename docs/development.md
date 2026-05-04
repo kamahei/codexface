@@ -141,7 +141,9 @@ The Parts tab shows active parts only. Its `View` toggle is viewer-only and must
 
 The hour numerals are represented by one `hourNumerals` element. Do not add separate `3`, `6`, `9`, and `12` text elements for the standard numerals.
 
-The Codex tab runs one local `codex exec` job at a time through `tools/editor/server.js`. It uses `--sandbox workspace-write` and `--ask-for-approval never`, stores the selected project folder in browser local storage, and keeps job output in server memory only.
+The Codex tab runs one local `codex exec` job at a time through `tools/editor/server.js`. It uses `--sandbox workspace-write` and `--ask-for-approval never`, stores the selected project folder in browser local storage, and writes per-job debug logs under ignored `codex-face/logs/codex-jobs/`.
+
+Treat this browser runner as a lightweight convenience path, not the primary automation path for complex changes. Imagegen flows, broad edits, generated asset moves, and build-fix loops should be run from the console or the main Codex session where process state and follow-up work are easier to control.
 
 ## Image Assets
 

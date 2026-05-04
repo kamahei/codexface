@@ -141,7 +141,9 @@ UI は英語と日本語に対応しています。新しいラベルを追加�
 
 時計の数字は 1 つの `hourNumerals` element で表します。標準の 3/6/9/12 表示のために、`3`、`6`、`9`、`12` の個別 text element を追加しないでください。
 
-Codex タブは `tools/editor/server.js` 経由で、ローカルの `codex exec` ジョブを 1 つずつ実行します。`--sandbox workspace-write` と `--ask-for-approval never` を使い、選択したプロジェクトフォルダはブラウザの localStorage に保存し、ジョブ出力はサーバーメモリ上だけに保持します。
+Codex タブは `tools/editor/server.js` 経由で、ローカルの `codex exec` ジョブを 1 つずつ実行します。`--sandbox workspace-write` と `--ask-for-approval never` を使い、選択したプロジェクトフォルダはブラウザの localStorage に保存し、ジョブごとのデバッグログは Git で無視される `codex-face/logs/codex-jobs/` に書き出します。
+
+このブラウザ runner は軽量な補助経路として扱い、複雑な変更の主経路にしないでください。imagegen、広範囲の編集、生成アセットの移動、ビルド修正の繰り返しは、プロセス状態と追加作業を制御しやすいコンソールまたはメインの Codex セッションで実行します。
 
 ## 画像素材
 

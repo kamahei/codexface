@@ -72,7 +72,11 @@ codex --ask-for-approval never exec -C "<project folder>" --sandbox workspace-wr
 
 The request is sent through standard input. `Include current face JSON` appends the browser's current design state to the request, including unsaved layout changes. Only one Codex job can run at a time. Use `Cancel` to stop the current job.
 
-Project folder is saved in browser local storage. Job output is shown in the page and kept only in local server memory by default.
+Use the Codex tab for lightweight local requests only. It runs through the local editor server (`browser -> tools/editor/server.js -> codex exec`), so long-running work such as image generation, broad multi-file changes, build-fix loops, or asset moves can stop midway or leave generated files outside the project. For substantial watch face changes, use Codex from the console or this chat, then use the browser UI for preview and light adjustment.
+
+Each run writes a debug log under `codex-face\logs\codex-jobs\`. The Codex tab shows the log path near the top of the job output. This directory is ignored by Git.
+
+Project folder is saved in browser local storage. Job output is shown in the page, and debug logs stay in the ignored local log directory unless you delete them.
 
 ## Adjust Tab
 

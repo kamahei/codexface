@@ -76,7 +76,7 @@ Main features:
 - Save the main design
 - Save and load temporary snapshots
 - Export a PNG preview
-- Run Codex CLI from the local web UI against a chosen project folder
+- Run lightweight Codex CLI requests from the local web UI against a chosen project folder
 
 ## Build
 
@@ -120,7 +120,7 @@ Do not commit personal data. This repository should contain only source code, pu
 
 Runtime health/weather values are read on the user's device. They are not committed unless someone manually exports screenshots, snapshots, or logs containing private data.
 
-The browser `Codex` tab stores the project folder in browser local storage. Codex job output is kept only in the running local Node server memory and is not written to the repository by default.
+The browser `Codex` tab stores the project folder in browser local storage. Each Run Codex job writes a local debug log under `codex-face/logs/codex-jobs/`, and that directory is ignored by Git. Job output is not written to tracked files.
 
 Ignored local/private files include:
 

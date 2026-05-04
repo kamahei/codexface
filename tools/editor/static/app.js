@@ -762,6 +762,7 @@ function renderCodexJob(job) {
   const output = [
     `${job.status.toUpperCase()} ${job.id}`,
     job.command,
+    job.logFile ? `[log]\n${job.logFile}` : "",
     "",
     job.stdout || "",
     job.stderr ? `\n[stderr]\n${job.stderr}` : "",
