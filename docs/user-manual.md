@@ -1,0 +1,174 @@
+# User Manual
+
+This manual explains how to use Codex Face with the local browser preview. For Japanese, see [user-manual.ja.md](user-manual.ja.md).
+
+## Concept
+
+Codex is the main designer and implementer. You describe changes in chat, such as "make the hands more stylish" or "move steps to the lower left", and Codex edits the design/source files.
+
+The browser UI is not a free-form drawing app. It is for previewing the current face, selecting existing parts, making small adjustments, saving, snapshotting, loading, and exporting preview images.
+
+## Start The Server
+
+From the repository root:
+
+```powershell
+cd D:\codexface
+node .\tools\editor\server.js
+```
+
+Open:
+
+```text
+http://127.0.0.1:5177/
+```
+
+Use another port if needed:
+
+```powershell
+node .\tools\editor\server.js 5178
+```
+
+Stop the server with `Ctrl+C` in the PowerShell window.
+
+## Language
+
+The UI supports English and Japanese. Use the language selector in the top bar. This only changes the editor UI language; watch face text language is controlled by the data source you choose, such as `weekdayEn`, `weekdayJa`, `dateEn`, or `dateJa`.
+
+## Screen Layout
+
+- Left: current watch face preview
+- Right: tabbed controls
+- Top bar: save, snapshot, PNG export, language selector
+- Preview controls: grid, grid divisions, snap
+
+## Parts Tab
+
+Select a part from the list. `View` hides or shows that part only in the browser preview. It does not change `codex-face/design/face-design.json`, and it does not remove the part from the built watch face.
+
+Use the lock checkbox to lock a part. Locked parts remain visible, but they cannot be selected by clicking the preview or clicking the part row. This is useful when a large front part blocks access to parts behind it. Unlock the part from the same checkbox when you need to edit it again.
+
+Use the delete button to remove a part from the active face. The background part cannot be deleted from the UI.
+
+You can also select many unlocked parts directly on the preview.
+
+## Palette Tab
+
+The palette lists basic watch parts and supported device data sources grouped by category. Use the filter field to narrow the list by partial names such as `step`, `ring`, or `hand`.
+
+Click `Restore` to put a deleted basic part back on the face. Click `Add` to place a data part on the face. Sources already used by an active data part are marked `Added`.
+
+New data parts start near the lower center of the watch face. Select the new part, then use the Adjust tab to change position, color, font, prefix/suffix, icon, and size.
+
+## Codex Tab
+
+Use this tab to run Codex CLI directly from the local web UI. Set the project folder, write the request, review the command preview, then click `Run Codex`.
+
+The server runs:
+
+```text
+codex --ask-for-approval never exec -C "<project folder>" --sandbox workspace-write -
+```
+
+The request is sent through standard input. `Include current face JSON` appends the browser's current design state to the request, including unsaved layout changes. Only one Codex job can run at a time. Use `Cancel` to stop the current job.
+
+Project folder is saved in browser local storage. Job output is shown in the page and kept only in local server memory by default.
+
+## Adjust Tab
+
+Available fields depend on the selected part.
+
+- Position: drag, arrow buttons, `x`, and `y`
+- Data: `source`, `prefix`, `suffix`, fixed text, and icon name where applicable
+- Font: Garmin font name, horizontal alignment, vertical alignment
+- Size: ring radius, tick radius/length/width, hand length/width/tail/cap, bitmap size, icon size/gap
+- Color: any `color` or `*Color` field on the part
+
+The hour numeral part is one part. In Data, choose 3/6/9/12, all numbers, no numbers, or a custom set of numbers. In Size, change its radius. In Font and Color, change the numeral style.
+
+For a 454 x 454 round face, the center is:
+
+```text
+x: 227
+y: 227
+```
+
+Use `Undo Move` to undo the latest position change from dragging, arrow buttons, direct `x` / `y` edits, or snap. `Ctrl+Z` / `Cmd+Z` also works when focus is not inside an input field.
+
+## Grid And Snap
+
+Enable `Grid` to show guide lines. Use `Divisions` to choose 2 through 32 divisions across the watch face. Enable `Snap` to move selected parts to the nearest grid intersection while dragging or changing grid divisions.
+
+## Save
+
+Click `Save` to write the browser design to:
+
+```text
+codex-face\design\face-design.json
+```
+
+Saving also regenerates:
+
+```text
+codex-face\source\FaceDesign.mc
+```
+
+## Snapshots
+
+Click `Snapshot` to save the current browser design as a temporary JSON draft.
+
+Snapshot folder:
+
+```text
+codex-face\design\snapshots\
+```
+
+Snapshots are ignored by Git because they can contain private experiments or screenshots-derived layout decisions. Loading a snapshot only changes the browser state. Click `Save` if you want it to become the main design.
+
+## PNG Export
+
+Click `PNG` to export the preview canvas to:
+
+```text
+codex-face\previews\latest.png
+```
+
+Preview images are ignored by Git. Review them before sharing because they can show personal health or weather data if exported from real values.
+
+## Build After Design Work
+
+After saving the design, build the PRG:
+
+```powershell
+.\codex-face\scripts\build.ps1 -Device fenix847mm
+```
+
+Output:
+
+```text
+codex-face\bin\CodexFace.prg
+```
+
+## Install On Device
+
+Connect the watch by USB and run:
+
+```powershell
+.\codex-face\scripts\install-to-garmin.ps1 -PortableDeviceName "tactix 8 - 51mm"
+```
+
+For another Garmin model, use its Windows portable device name:
+
+```powershell
+.\codex-face\scripts\install-to-garmin.ps1 -PortableDeviceName "Your Garmin Device Name"
+```
+
+Safely eject the watch, then select `Codex Face` from the watch face list.
+
+## Common Issues
+
+If the browser does not load, confirm that `node .\tools\editor\server.js` is still running and that you opened the correct port.
+
+If real device data shows `--`, the device, simulator, permissions, sensor state, or cached weather state may not provide that value.
+
+If the device does not update, click `Save`, rebuild the PRG, reinstall it, and then select the watch face again.

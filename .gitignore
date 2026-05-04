@@ -1,0 +1,40 @@
+# Garmin Connect IQ build outputs
+codex-face/bin/
+codex-face/previews/*.png
+codex-face/design/snapshots/*.json
+*.prg
+*.iq
+*.debug.xml
+*.mbc
+*.mir
+*.mcgen
+
+# Garmin developer signing keys and other private material
+developer_key.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+.env
+.env.*
+secrets/
+
+# Local IDE/editor state
+.vscode/
+.idea/
+*.code-workspace
+
+# OS and tool noise
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.log
+*.tmp
+*.temp
+
+# Archives and local release packages
+*.zip
+*.7z
+*.tar
+*.tar.gz

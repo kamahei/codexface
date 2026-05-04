@@ -1,0 +1,4 @@
+interface:
+  display_name: "Garmin Face Collab"
+  short_description: "Codex-led Garmin watch face design workflow"
+  default_prompt: "Use this repository workflow to modify the Garmin watch face design JSON, preview it, and verify the Connect IQ build."

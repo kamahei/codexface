@@ -1,0 +1,434 @@
+#!/usr/bin/env node
+
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const { spawn, spawnSync } = require("child_process");
+
+const repoRoot = path.resolve(__dirname, "..", "..");
+const staticRoot = path.join(__dirname, "static");
+const designPath = path.join(repoRoot, "codex-face", "design", "face-design.json");
+const snapshotsRoot = path.join(repoRoot, "codex-face", "design", "snapshots");
+const previewsRoot = path.join(repoRoot, "codex-face", "previews");
+const drawablesRoot = path.join(repoRoot, "codex-face", "resources", "drawables");
+const compilerPath = path.join(repoRoot, "tools", "design", "compile-design.js");
+const port = Number(process.env.PORT || process.argv[2] || 5177);
+const codexCommand = process.env.CODEX_CLI || "codex";
+const codexJobs = new Map();
+const MAX_CODEX_OUTPUT = 240000;
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".svg": "image/svg+xml; charset=utf-8"
+};
+
+function send(res, status, body, contentType = "application/json; charset=utf-8") {
+  const payload = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
+  res.writeHead(status, {
+    "Content-Type": contentType,
+    "Content-Length": payload.length,
+    "Cache-Control": "no-store"
+  });
+  res.end(payload);
+}
+
+function sendJson(res, status, body) {
+  send(res, status, JSON.stringify(body, null, 2));
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+function safeFile(root, requestPath) {
+  const resolved = path.resolve(root, requestPath.replace(/^\/+/, ""));
+  if (!resolved.startsWith(path.resolve(root))) {
+    return null;
+  }
+  return resolved;
+}
+
+function listAssets() {
+  if (!fs.existsSync(drawablesRoot)) {
+    return [];
+  }
+
+  return fs.readdirSync(drawablesRoot)
+    .filter((name) => /\.(png|jpg|jpeg|svg)$/i.test(name))
+    .map((name) => ({
+      filename: name,
+      url: `/drawables/${encodeURIComponent(name)}`
+    }))
+    .sort((a, b) => a.filename.localeCompare(b.filename));
+}
+
+function compileDesign() {
+  return spawnSync(process.execPath, [compilerPath], {
+    cwd: repoRoot,
+    encoding: "utf8"
+  });
+}
+
+function resolveProjectFolder(value) {
+  const raw = String(value || repoRoot).trim();
+  if (!raw) {
+    throw new Error("Project folder is required.");
+  }
+  const resolved = path.resolve(raw);
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+    throw new Error("Project folder must be an existing directory.");
+  }
+  if (process.platform === "win32" && /["&|<>^%\r\n]/.test(resolved)) {
+    throw new Error("Project folder contains characters that are unsafe for the Windows command shell.");
+  }
+  return resolved;
+}
+
+function activeCodexJob() {
+  return [...codexJobs.values()].find((job) => job.status === "running") || null;
+}
+
+function trimOutput(value) {
+  if (value.length <= MAX_CODEX_OUTPUT) {
+    return value;
+  }
+  return value.slice(value.length - MAX_CODEX_OUTPUT);
+}
+
+function appendJobOutput(job, key, chunk) {
+  job[key] = trimOutput(`${job[key]}${chunk.toString()}`);
+  job.updatedAt = new Date().toISOString();
+}
+
+function publicJob(job) {
+  return {
+    id: job.id,
+    status: job.status,
+    projectFolder: job.projectFolder,
+    command: job.command,
+    startedAt: job.startedAt,
+    updatedAt: job.updatedAt,
+    endedAt: job.endedAt || null,
+    exitCode: job.exitCode,
+    signal: job.signal,
+    stdout: job.stdout,
+    stderr: job.stderr,
+    error: job.error || ""
+  };
+}
+
+function shellQuote(value) {
+  if (process.platform !== "win32") {
+    return `'${String(value).replace(/'/g, "'\\''")}'`;
+  }
+  return `"${String(value).replace(/"/g, '""')}"`;
+}
+
+function windowsCmdArg(value) {
+  const text = String(value);
+  return /^[a-zA-Z0-9_./:\\-]+$/.test(text) ? text : shellQuote(text);
+}
+
+function codexCommandDisplay(projectFolder) {
+  return `${codexCommand} --ask-for-approval never exec -C ${shellQuote(projectFolder)} --sandbox workspace-write -`;
+}
+
+function spawnCodex(args, options) {
+  if (process.platform !== "win32") {
+    return spawn(codexCommand, args, options);
+  }
+
+  const commandToken = /^[a-zA-Z0-9._-]+$/.test(codexCommand) ? codexCommand : shellQuote(codexCommand);
+  const command = [commandToken, ...args.map(windowsCmdArg)].join(" ");
+  return spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", command], options);
+}
+
+function startCodexJob(projectFolder, prompt) {
+  const active = activeCodexJob();
+  if (active) {
+    const error = new Error("A Codex job is already running.");
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const now = new Date().toISOString();
+  const args = ["--ask-for-approval", "never", "exec", "-C", projectFolder, "--sandbox", "workspace-write", "-"];
+  const job = {
+    id,
+    status: "running",
+    projectFolder,
+    command: codexCommandDisplay(projectFolder),
+    startedAt: now,
+    updatedAt: now,
+    endedAt: null,
+    exitCode: null,
+    signal: null,
+    stdout: "",
+    stderr: "",
+    error: "",
+    child: null
+  };
+
+  const child = spawnCodex(args, {
+    cwd: projectFolder,
+    env: process.env,
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true
+  });
+  job.child = child;
+  codexJobs.set(id, job);
+
+  child.stdout.on("data", (chunk) => appendJobOutput(job, "stdout", chunk));
+  child.stderr.on("data", (chunk) => appendJobOutput(job, "stderr", chunk));
+  child.on("error", (error) => {
+    job.status = "failed";
+    job.error = error.message;
+    job.updatedAt = new Date().toISOString();
+    job.endedAt = job.updatedAt;
+  });
+  child.on("close", (code, signal) => {
+    if (job.status === "cancelled") {
+      job.exitCode = code;
+      job.signal = signal;
+      return;
+    }
+    job.status = code === 0 ? "completed" : "failed";
+    job.exitCode = code;
+    job.signal = signal;
+    job.updatedAt = new Date().toISOString();
+    job.endedAt = job.updatedAt;
+  });
+  child.stdin.end(`${prompt.trim()}\n`);
+
+  return job;
+}
+
+function cancelCodexJob(job) {
+  if (job.status !== "running") {
+    return;
+  }
+  job.status = "cancelled";
+  job.updatedAt = new Date().toISOString();
+  job.endedAt = job.updatedAt;
+  if (job.child?.pid) {
+    if (process.platform === "win32") {
+      spawnSync("taskkill", ["/PID", String(job.child.pid), "/T", "/F"], { encoding: "utf8" });
+    } else {
+      job.child.kill("SIGTERM");
+    }
+  }
+}
+
+function safeSnapshotName(value) {
+  const fallback = new Date().toISOString().replace(/[:.]/g, "-");
+  const raw = String(value || fallback).trim() || fallback;
+  return raw.replace(/[^a-zA-Z0-9._-]/g, "-").replace(/-+/g, "-").slice(0, 80);
+}
+
+function snapshotPath(name) {
+  const safeName = safeSnapshotName(name).replace(/\.json$/i, "");
+  return path.join(snapshotsRoot, `${safeName}.json`);
+}
+
+function listSnapshots() {
+  if (!fs.existsSync(snapshotsRoot)) {
+    return [];
+  }
+
+  return fs.readdirSync(snapshotsRoot)
+    .filter((name) => name.endsWith(".json"))
+    .map((filename) => {
+      const file = path.join(snapshotsRoot, filename);
+      const stat = fs.statSync(file);
+      return {
+        name: filename.replace(/\.json$/i, ""),
+        filename,
+        updatedAt: stat.mtime.toISOString()
+      };
+    })
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+async function handleApi(req, res, url) {
+  if (req.method === "GET" && url.pathname === "/api/design") {
+    return send(res, 200, fs.readFileSync(designPath, "utf8"));
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/codex/info") {
+    const projectFolder = resolveProjectFolder(repoRoot);
+    const active = activeCodexJob();
+    return sendJson(res, 200, {
+      ok: true,
+      defaultProjectFolder: projectFolder,
+      command: codexCommandDisplay(projectFolder),
+      sandbox: "workspace-write",
+      approval: "never",
+      activeJob: active ? publicJob(active) : null
+    });
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/codex/run") {
+    const raw = await readBody(req);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const projectFolder = resolveProjectFolder(parsed.projectFolder);
+    let prompt = String(parsed.prompt || "").trim();
+    if (!prompt) {
+      return sendJson(res, 400, { ok: false, error: "Prompt is required." });
+    }
+    if (parsed.includeDesign === true) {
+      const currentDesign = parsed.design || JSON.parse(fs.readFileSync(designPath, "utf8"));
+      prompt = `${prompt}\n\n<current-face-design.json>\n${JSON.stringify(currentDesign, null, 2)}\n</current-face-design.json>`;
+    }
+    try {
+      const job = startCodexJob(projectFolder, prompt);
+      return sendJson(res, 200, { ok: true, job: publicJob(job) });
+    } catch (error) {
+      return sendJson(res, error.statusCode || 500, { ok: false, error: error.message });
+    }
+  }
+
+  if (req.method === "GET" && url.pathname.startsWith("/api/codex/jobs/")) {
+    const id = decodeURIComponent(url.pathname.replace("/api/codex/jobs/", ""));
+    const job = codexJobs.get(id);
+    if (!job) {
+      return sendJson(res, 404, { ok: false, error: "Codex job not found." });
+    }
+    return sendJson(res, 200, { ok: true, job: publicJob(job) });
+  }
+
+  if (req.method === "POST" && url.pathname.startsWith("/api/codex/jobs/") && url.pathname.endsWith("/cancel")) {
+    const id = decodeURIComponent(url.pathname.replace("/api/codex/jobs/", "").replace(/\/cancel$/, ""));
+    const job = codexJobs.get(id);
+    if (!job) {
+      return sendJson(res, 404, { ok: false, error: "Codex job not found." });
+    }
+    cancelCodexJob(job);
+    return sendJson(res, 200, { ok: true, job: publicJob(job) });
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/design") {
+    const raw = await readBody(req);
+    const parsed = JSON.parse(raw);
+    fs.writeFileSync(designPath, `${JSON.stringify(parsed, null, 2)}\n`, "utf8");
+    const compile = compileDesign();
+    if (compile.status !== 0) {
+      return sendJson(res, 500, {
+        ok: false,
+        error: compile.stderr || compile.stdout
+      });
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      output: compile.stdout.trim()
+    });
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/snapshots") {
+    return sendJson(res, 200, {
+      snapshots: listSnapshots()
+    });
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/snapshots") {
+    const raw = await readBody(req);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const design = parsed.design || JSON.parse(fs.readFileSync(designPath, "utf8"));
+    const file = snapshotPath(parsed.name);
+    fs.mkdirSync(snapshotsRoot, { recursive: true });
+    fs.writeFileSync(file, `${JSON.stringify(design, null, 2)}\n`, "utf8");
+    return sendJson(res, 200, {
+      ok: true,
+      name: path.basename(file, ".json"),
+      path: path.relative(repoRoot, file)
+    });
+  }
+
+  if (req.method === "GET" && url.pathname.startsWith("/api/snapshots/")) {
+    const name = decodeURIComponent(url.pathname.replace("/api/snapshots/", ""));
+    const file = snapshotPath(name);
+    if (!fs.existsSync(file)) {
+      return sendJson(res, 404, { ok: false, error: "Snapshot not found" });
+    }
+    return send(res, 200, fs.readFileSync(file, "utf8"));
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/export") {
+    const raw = await readBody(req);
+    const parsed = JSON.parse(raw);
+    const match = /^data:image\/png;base64,(.+)$/.exec(parsed.dataUrl || "");
+    if (!match) {
+      return sendJson(res, 400, { ok: false, error: "Expected a PNG data URL." });
+    }
+    fs.mkdirSync(previewsRoot, { recursive: true });
+    const outPath = path.join(previewsRoot, parsed.filename || "latest.png");
+    fs.writeFileSync(outPath, Buffer.from(match[1], "base64"));
+    return sendJson(res, 200, {
+      ok: true,
+      path: path.relative(repoRoot, outPath)
+    });
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/compile") {
+    const compile = compileDesign();
+    return sendJson(res, compile.status === 0 ? 200 : 500, {
+      ok: compile.status === 0,
+      output: compile.stdout.trim(),
+      error: compile.stderr.trim()
+    });
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/assets") {
+    return sendJson(res, 200, {
+      assets: listAssets()
+    });
+  }
+
+  return sendJson(res, 404, { ok: false, error: "Not found" });
+}
+
+async function handle(req, res) {
+  try {
+    const url = new URL(req.url, `http://${req.headers.host}`);
+
+    if (url.pathname.startsWith("/api/")) {
+      return await handleApi(req, res, url);
+    }
+
+    if (url.pathname.startsWith("/drawables/")) {
+      const file = safeFile(drawablesRoot, decodeURIComponent(url.pathname.replace("/drawables/", "")));
+      if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+        return sendJson(res, 404, { ok: false, error: "Asset not found" });
+      }
+      return send(res, 200, fs.readFileSync(file), MIME[path.extname(file).toLowerCase()] || "application/octet-stream");
+    }
+
+    const pathname = url.pathname === "/" ? "/index.html" : url.pathname;
+    const file = safeFile(staticRoot, pathname);
+    if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      return sendJson(res, 404, { ok: false, error: "Not found" });
+    }
+    return send(res, 200, fs.readFileSync(file), MIME[path.extname(file).toLowerCase()] || "text/plain; charset=utf-8");
+  } catch (error) {
+    return sendJson(res, 500, {
+      ok: false,
+      error: error.message
+    });
+  }
+}
+
+const server = http.createServer(handle);
+server.listen(port, "127.0.0.1", () => {
+  console.log(`Garmin face editor: http://127.0.0.1:${port}/`);
+});
