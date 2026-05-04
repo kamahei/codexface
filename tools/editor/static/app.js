@@ -728,7 +728,12 @@ async function loadCodexInfo() {
   try {
     const response = await requestJson("/api/codex/info");
     const savedFolder = localStorage.getItem(CODEX_PROJECT_FOLDER_KEY);
-    codexProjectFolderEl.value = savedFolder || response.defaultProjectFolder || "";
+    const defaultFolder = response.defaultProjectFolder || "";
+    const allowedRoot = (response.allowedProjectRoot || defaultFolder).replace(/[\\/]+$/, "").toLowerCase();
+    const normalizedSaved = (savedFolder || "").replace(/[\\/]+$/, "").toLowerCase();
+    codexProjectFolderEl.value = normalizedSaved === allowedRoot ? savedFolder : defaultFolder;
+    codexProjectFolderEl.readOnly = true;
+    localStorage.setItem(CODEX_PROJECT_FOLDER_KEY, codexProjectFolderEl.value);
     updateCodexCommandPreview();
     if (response.activeJob?.status === "running") {
       activeCodexJobId = response.activeJob.id;

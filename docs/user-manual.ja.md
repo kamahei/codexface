@@ -62,21 +62,23 @@ UI は英語と日本語に対応しています。上部の言語セレクタ�
 
 ## Codexタブ
 
-このタブでは、ローカル Web UI から直接 Codex CLI を実行できます。プロジェクトフォルダを設定し、依頼内容を書き、コマンドプレビューを確認してから `Codexを実行` を押します。
+このタブでは、ローカル Web UI から直接 Codex CLI を実行できます。ブラウザ runner は `codex-face\local\` に閉じ込められているため、Git 管理されるテンプレートファイルを更新できません。依頼内容を書き、コマンドプレビューを確認してから `Codexを実行` を押します。
 
 サーバーは次を実行します。
 
 ```text
-codex --ask-for-approval never exec -C "<project folder>" --sandbox workspace-write -
+codex --ask-for-approval never exec -C "codex-face\local" --sandbox workspace-write -
 ```
 
 依頼内容は標準入力で渡されます。`現在のフェイスJSONを含める` を有効にすると、保存前のレイアウト変更を含むブラウザ上の現在デザインが依頼に追加されます。同時に実行できる Codex ジョブは 1 つだけです。実行中のジョブは `キャンセル` で停止できます。
+
+Codex によるカスタマイズは、デザイン JSON を `codex-face\local\design\face-design.json`、生成ソースを `codex-face\local\source\FaceDesign.mc`、個人用素材を `codex-face\local\resources\drawables\` に書き込む運用です。
 
 Codex タブは軽いローカル依頼用として使ってください。実行経路は `browser -> tools/editor/server.js -> codex exec` なので、画像生成、複数ファイルにまたがる大きな変更、ビルドエラー修正の繰り返し、生成アセットの移動などは途中で止まったり、生成物がプロジェクト外に残ったりすることがあります。大きなウォッチフェイス変更はコンソールの Codex またはこのチャットで行い、ブラウザ UI はプレビューと軽い調整に使う運用を推奨します。
 
 各実行は `codex-face\logs\codex-jobs\` にデバッグログを書き出します。Codex タブのジョブ出力の上部にログパスが表示されます。このディレクトリは Git で無視されます。
 
-プロジェクトフォルダはブラウザの localStorage に保存されます。ジョブ出力はページに表示され、デバッグログは削除するまで Git で無視されるローカルログディレクトリに残ります。
+local ワークスペースのパスはブラウザの localStorage に保存されます。ジョブ出力はページに表示され、デバッグログは削除するまで Git で無視されるローカルログディレクトリに残ります。
 
 ## 調整タブ
 
@@ -108,14 +110,16 @@ y: 227
 `保存` を押すと、ブラウザ上のデザインを次へ保存します。
 
 ```text
-codex-face\design\face-design.json
+codex-face\local\design\face-design.json
 ```
 
 保存時に次も再生成します。
 
 ```text
-codex-face\source\FaceDesign.mc
+codex-face\local\source\FaceDesign.mc
 ```
+
+Git 管理される `codex-face\design\face-design.json` と `codex-face\source\FaceDesign.mc` は OSS テンプレートとして残します。
 
 ## 一時保存
 
@@ -124,7 +128,7 @@ codex-face\source\FaceDesign.mc
 保存先:
 
 ```text
-codex-face\design\snapshots\
+codex-face\local\snapshots\
 ```
 
 一時保存は Git 管理外です。個人的な試行錯誤や実データ由来のレイアウトが入る可能性があるためです。読み込みはブラウザ上の状態だけを変えます。メインデザインにする場合は `保存` を押します。
@@ -141,10 +145,16 @@ codex-face\previews\latest.png
 
 ## デザイン後のビルド
 
-デザインを保存したあと、PRG を作ります。
+デザインを保存したあと、PRG を作ります。local デザインがある場合、通常ビルドは `codex-face\local\design\face-design.json` を使います。
 
 ```powershell
 .\codex-face\scripts\build.ps1 -Device fenix847mm
+```
+
+Git 管理されるテンプレートをビルドする場合は次を使います。
+
+```powershell
+.\codex-face\scripts\build.ps1 -Device fenix847mm -Template
 ```
 
 出力先:

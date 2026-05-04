@@ -1,6 +1,6 @@
 # Codex Face
 
-Codex Face は、Codex と対話しながら Garmin Connect IQ のウォッチフェイスを作るための OSS 向けプロジェクトです。ブラウザ UI はプレビューと軽い調整用で、デザインの正本は `codex-face/design/face-design.json` です。
+Codex Face は、Codex と対話しながら Garmin Connect IQ のウォッチフェイスを作るための OSS 向けプロジェクトです。Git 管理される `codex-face/design/face-design.json` はテンプレートデザインです。ブラウザ保存と個人用の Codex カスタマイズは、Git 管理外の `codex-face/local/` に書き込まれます。
 
 英語の既定ドキュメントは [README.md](README.md) です。
 
@@ -76,7 +76,7 @@ UI は英語と日本語に対応しています。上部の言語セレクタ�
 - メインデザインへの保存
 - 一時保存と読み込み
 - PNG プレビュー出力
-- ローカル Web UI から、選択したプロジェクトフォルダに対して Codex CLI を実行
+- ローカル Web UI から、Git 管理外の local ワークスペース内で Codex CLI を実行
 
 ## ビルド
 
@@ -86,16 +86,22 @@ UI は英語と日本語に対応しています。上部の言語セレクタ�
 .\codex-face\scripts\build.ps1 -Device fenix847mm
 ```
 
-ビルドスクリプトは次を再生成します。
+`codex-face\local\design\face-design.json` がある場合、ビルドスクリプトはそれを使い、次を再生成します。
 
 ```text
-codex-face\source\FaceDesign.mc
+codex-face\local\source\FaceDesign.mc
 ```
 
 出力先:
 
 ```text
 codex-face\bin\CodexFace.prg
+```
+
+Git 管理されるテンプレートをビルドしたい場合は `-Template` を付けます。
+
+```powershell
+.\codex-face\scripts\build.ps1 -Device fenix847mm -Template
 ```
 
 ## 実機へインストール
@@ -120,13 +126,15 @@ Garmin ウォッチを USB 接続してから実行します。
 
 ヘルスデータや天気データはユーザーの実機上で実行時に読み取ります。スクリーンショット、スナップショット、ログなどを手動で保存しない限り、リポジトリには入りません。
 
-ブラウザの `Codex` タブで設定するプロジェクトフォルダは、ブラウザの localStorage に保存されます。Codex ジョブの出力は実行中のローカル Node サーバーのメモリ上だけに保持し、既定ではリポジトリへ書き込みません。
+ブラウザの `Codex` タブは `codex-face/local/` に閉じ込められており、Git 管理されるテンプレートファイルを更新できません。各 Codex ジョブは `codex-face/logs/codex-jobs/` にローカルデバッグログを書き出し、このディレクトリは Git で無視されます。
 
 Git 管理外にするもの:
 
 - `codex-face/bin/`
 - `codex-face/previews/*.png`
 - `codex-face/design/snapshots/*.json`
+- `codex-face/local/`
+- `codex-face/logs/`
 - Garmin developer key
 - `.prg`、`.iq`、debug XML、MIR、生成ビルド成果物
 - `.env` などの秘密情報

@@ -2,6 +2,7 @@
 codex-face/bin/
 codex-face/previews/*.png
 codex-face/design/snapshots/*.json
+codex-face/local/
 codex-face/logs/
 *.prg
 *.iq

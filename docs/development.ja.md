@@ -33,6 +33,11 @@ codex-face/
   design/
     face-design.json
     snapshots/
+  local/              # Git 管理外のユーザーカスタマイズ
+    design/
+    resources/
+    snapshots/
+    source/
   resources/
     drawables/
     strings/
@@ -53,22 +58,35 @@ tools/
 
 ## デザインの正本
 
-編集するファイル:
+Git 管理される OSS テンプレートを変更する場合に編集するファイル:
 
 ```text
 codex-face\design\face-design.json
+```
+
+ブラウザ保存と個人用 Codex カスタマイズは、Git 管理外の local デザインを使います。
+
+```text
+codex-face\local\design\face-design.json
 ```
 
 生成された描画コードは手で編集しません。
 
 ```text
 codex-face\source\FaceDesign.mc
+codex-face\local\source\FaceDesign.mc
 ```
 
-再生成:
+テンプレートの再生成:
 
 ```powershell
 node .\tools\design\compile-design.js
+```
+
+local デザインの再生成:
+
+```powershell
+node .\tools\design\compile-design.js --design .\codex-face\local\design\face-design.json --out .\codex-face\local\source\FaceDesign.mc
 ```
 
 ## デザイン JSON
@@ -141,7 +159,7 @@ UI は英語と日本語に対応しています。新しいラベルを追加�
 
 時計の数字は 1 つの `hourNumerals` element で表します。標準の 3/6/9/12 表示のために、`3`、`6`、`9`、`12` の個別 text element を追加しないでください。
 
-Codex タブは `tools/editor/server.js` 経由で、ローカルの `codex exec` ジョブを 1 つずつ実行します。`--sandbox workspace-write` と `--ask-for-approval never` を使い、選択したプロジェクトフォルダはブラウザの localStorage に保存し、ジョブごとのデバッグログは Git で無視される `codex-face/logs/codex-jobs/` に書き出します。
+Codex タブは `tools/editor/server.js` 経由で、ローカルの `codex exec` ジョブを 1 つずつ実行します。`--sandbox workspace-write` と `--ask-for-approval never` を使い、ブラウザから書き込めるワークスペースを `codex-face/local/` に限定し、そのパスをブラウザの localStorage に保存します。ジョブごとのデバッグログは Git で無視される `codex-face/logs/codex-jobs/` に書き出します。
 
 このブラウザ runner は軽量な補助経路として扱い、複雑な変更の主経路にしないでください。imagegen、広範囲の編集、生成アセットの移動、ビルド修正の繰り返しは、プロセス状態と追加作業を制御しやすいコンソールまたはメインの Codex セッションで実行します。
 
@@ -159,14 +177,20 @@ codex-face\resources\drawables\
 codex-face\resources\drawables\drawables.xml
 ```
 
-生成画像や個人的な試作素材は、ライセンスと個人情報を確認してからコミットしてください。
+生成画像や個人的な試作素材は、Git 管理外の `codex-face\local\resources\drawables\` に置きます。OSS 利用可能で個人情報を含まないと確認できた素材だけを `codex-face\resources\drawables\` に移してください。
 
 ## ビルド
 
-既定ターゲットのビルド:
+既定ターゲットのビルドです。`codex-face\local\design\face-design.json` がある場合は local デザインを使い、local の source/resources を重ねてビルドします。
 
 ```powershell
 .\codex-face\scripts\build.ps1 -Device fenix847mm
+```
+
+Git 管理されるテンプレートを明示的にビルドする場合:
+
+```powershell
+.\codex-face\scripts\build.ps1 -Device fenix847mm -Template
 ```
 
 出力:
@@ -197,6 +221,7 @@ node --check .\tools\editor\server.js
 node --check .\tools\editor\static\app.js
 node .\tools\design\compile-design.js
 .\codex-face\scripts\build.ps1 -Device fenix847mm
+.\codex-face\scripts\build.ps1 -Device fenix847mm -Template
 ```
 
 UI を変更した場合は、サーバーを起動して、プレビュー、言語切替、パーツのロック/解除、位置 Undo、グリッド/スナップ、保存、一時保存/読み込み、PNG 出力も確認します。
@@ -208,6 +233,8 @@ UI を変更した場合は、サーバーを起動して、プレビュー、�
 - 個人のヘルスデータ
 - 実地点や実データが写った天気スクリーンショット
 - 個人的な一時保存
+- `codex-face/local/` の個人用カスタマイズ
+- Codex ジョブログ
 - PRG やビルド成果物
 - Garmin developer key
 - `.env` や秘密情報

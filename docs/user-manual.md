@@ -62,21 +62,23 @@ New data parts start near the lower center of the watch face. Select the new par
 
 ## Codex Tab
 
-Use this tab to run Codex CLI directly from the local web UI. Set the project folder, write the request, review the command preview, then click `Run Codex`.
+Use this tab to run Codex CLI directly from the local web UI. The browser runner is confined to `codex-face\local\` so it cannot update Git-tracked template files. Write the request, review the command preview, then click `Run Codex`.
 
 The server runs:
 
 ```text
-codex --ask-for-approval never exec -C "<project folder>" --sandbox workspace-write -
+codex --ask-for-approval never exec -C "codex-face\local" --sandbox workspace-write -
 ```
 
 The request is sent through standard input. `Include current face JSON` appends the browser's current design state to the request, including unsaved layout changes. Only one Codex job can run at a time. Use `Cancel` to stop the current job.
+
+Codex customizations should write design JSON to `codex-face\local\design\face-design.json`, generated source to `codex-face\local\source\FaceDesign.mc`, and private assets to `codex-face\local\resources\drawables\`.
 
 Use the Codex tab for lightweight local requests only. It runs through the local editor server (`browser -> tools/editor/server.js -> codex exec`), so long-running work such as image generation, broad multi-file changes, build-fix loops, or asset moves can stop midway or leave generated files outside the project. For substantial watch face changes, use Codex from the console or this chat, then use the browser UI for preview and light adjustment.
 
 Each run writes a debug log under `codex-face\logs\codex-jobs\`. The Codex tab shows the log path near the top of the job output. This directory is ignored by Git.
 
-Project folder is saved in browser local storage. Job output is shown in the page, and debug logs stay in the ignored local log directory unless you delete them.
+The local workspace path is stored in browser local storage. Job output is shown in the page, and debug logs stay in the ignored local log directory unless you delete them.
 
 ## Adjust Tab
 
@@ -108,14 +110,16 @@ Enable `Grid` to show guide lines. Use `Divisions` to choose 2 through 32 divisi
 Click `Save` to write the browser design to:
 
 ```text
-codex-face\design\face-design.json
+codex-face\local\design\face-design.json
 ```
 
 Saving also regenerates:
 
 ```text
-codex-face\source\FaceDesign.mc
+codex-face\local\source\FaceDesign.mc
 ```
+
+The tracked `codex-face\design\face-design.json` and `codex-face\source\FaceDesign.mc` remain the OSS template.
 
 ## Snapshots
 
@@ -124,7 +128,7 @@ Click `Snapshot` to save the current browser design as a temporary JSON draft.
 Snapshot folder:
 
 ```text
-codex-face\design\snapshots\
+codex-face\local\snapshots\
 ```
 
 Snapshots are ignored by Git because they can contain private experiments or screenshots-derived layout decisions. Loading a snapshot only changes the browser state. Click `Save` if you want it to become the main design.
@@ -141,10 +145,16 @@ Preview images are ignored by Git. Review them before sharing because they can s
 
 ## Build After Design Work
 
-After saving the design, build the PRG:
+After saving the design, build the PRG. If a local design exists, the build uses `codex-face\local\design\face-design.json` by default:
 
 ```powershell
 .\codex-face\scripts\build.ps1 -Device fenix847mm
+```
+
+To build the tracked template instead, use:
+
+```powershell
+.\codex-face\scripts\build.ps1 -Device fenix847mm -Template
 ```
 
 Output:

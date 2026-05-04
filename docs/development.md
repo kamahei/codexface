@@ -33,6 +33,11 @@ codex-face/
   design/
     face-design.json
     snapshots/
+  local/              # ignored user customizations
+    design/
+    resources/
+    snapshots/
+    source/
   resources/
     drawables/
     strings/
@@ -53,22 +58,35 @@ tools/
 
 ## Source Of Truth
 
-Edit:
+For the tracked OSS template, edit:
 
 ```text
 codex-face\design\face-design.json
+```
+
+Browser saves and personal Codex customizations use the ignored local design:
+
+```text
+codex-face\local\design\face-design.json
 ```
 
 Do not manually edit generated drawing code:
 
 ```text
 codex-face\source\FaceDesign.mc
+codex-face\local\source\FaceDesign.mc
 ```
 
-Regenerate it with:
+Regenerate the template with:
 
 ```powershell
 node .\tools\design\compile-design.js
+```
+
+Regenerate the local design with:
+
+```powershell
+node .\tools\design\compile-design.js --design .\codex-face\local\design\face-design.json --out .\codex-face\local\source\FaceDesign.mc
 ```
 
 ## Design JSON
@@ -141,7 +159,7 @@ The Parts tab shows active parts only. Its `View` toggle is viewer-only and must
 
 The hour numerals are represented by one `hourNumerals` element. Do not add separate `3`, `6`, `9`, and `12` text elements for the standard numerals.
 
-The Codex tab runs one local `codex exec` job at a time through `tools/editor/server.js`. It uses `--sandbox workspace-write` and `--ask-for-approval never`, stores the selected project folder in browser local storage, and writes per-job debug logs under ignored `codex-face/logs/codex-jobs/`.
+The Codex tab runs one local `codex exec` job at a time through `tools/editor/server.js`. It uses `--sandbox workspace-write` and `--ask-for-approval never`, runs with `codex-face/local/` as the only browser-writable workspace, stores that path in browser local storage, and writes per-job debug logs under ignored `codex-face/logs/codex-jobs/`.
 
 Treat this browser runner as a lightweight convenience path, not the primary automation path for complex changes. Imagegen flows, broad edits, generated asset moves, and build-fix loops should be run from the console or the main Codex session where process state and follow-up work are easier to control.
 
@@ -159,14 +177,20 @@ If a bitmap is used by the watch face, add it to:
 codex-face\resources\drawables\drawables.xml
 ```
 
-Generated or private experiments should not be committed until reviewed for licensing and personal data.
+Generated or private experiments belong under ignored `codex-face\local\resources\drawables\`. Move only reviewed OSS-suitable assets into `codex-face\resources\drawables\`.
 
 ## Build
 
-Build the default target:
+Build the default target. If `codex-face\local\design\face-design.json` exists, this uses the local design and overlays local source/resources for the build:
 
 ```powershell
 .\codex-face\scripts\build.ps1 -Device fenix847mm
+```
+
+Build the tracked template explicitly:
+
+```powershell
+.\codex-face\scripts\build.ps1 -Device fenix847mm -Template
 ```
 
 Output:
@@ -197,6 +221,7 @@ node --check .\tools\editor\server.js
 node --check .\tools\editor\static\app.js
 node .\tools\design\compile-design.js
 .\codex-face\scripts\build.ps1 -Device fenix847mm
+.\codex-face\scripts\build.ps1 -Device fenix847mm -Template
 ```
 
 For UI work, also run the server and manually verify preview, language switching, part lock/unlock, position undo, grid/snap, save, snapshot/load, and PNG export.
@@ -208,6 +233,8 @@ Keep the repository generic. Do not commit:
 - Personal health data
 - Real location or weather screenshots
 - Personal snapshots
+- `codex-face/local/` personal customizations
+- Codex job logs
 - PRG/build outputs
 - Garmin developer keys
 - `.env` or secrets

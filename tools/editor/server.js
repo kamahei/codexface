@@ -7,11 +7,17 @@ const { spawn, spawnSync } = require("child_process");
 
 const repoRoot = path.resolve(__dirname, "..", "..");
 const staticRoot = path.join(__dirname, "static");
-const designPath = path.join(repoRoot, "codex-face", "design", "face-design.json");
-const snapshotsRoot = path.join(repoRoot, "codex-face", "design", "snapshots");
-const previewsRoot = path.join(repoRoot, "codex-face", "previews");
-const codexLogsRoot = path.join(repoRoot, "codex-face", "logs", "codex-jobs");
-const drawablesRoot = path.join(repoRoot, "codex-face", "resources", "drawables");
+const projectRoot = path.join(repoRoot, "codex-face");
+const templateDesignPath = path.join(projectRoot, "design", "face-design.json");
+const templateGeneratedPath = path.join(projectRoot, "source", "FaceDesign.mc");
+const templateDrawablesRoot = path.join(projectRoot, "resources", "drawables");
+const localRoot = path.join(projectRoot, "local");
+const localDesignPath = path.join(localRoot, "design", "face-design.json");
+const localGeneratedPath = path.join(localRoot, "source", "FaceDesign.mc");
+const localSnapshotsRoot = path.join(localRoot, "snapshots");
+const localDrawablesRoot = path.join(localRoot, "resources", "drawables");
+const previewsRoot = path.join(projectRoot, "previews");
+const codexLogsRoot = path.join(projectRoot, "logs", "codex-jobs");
 const compilerPath = path.join(repoRoot, "tools", "design", "compile-design.js");
 const port = Number(process.env.PORT || process.argv[2] || 5177);
 const codexCommand = process.env.CODEX_CLI || "codex";
@@ -52,41 +58,81 @@ function readBody(req) {
   });
 }
 
+function isWithin(root, target) {
+  const relative = path.relative(path.resolve(root), path.resolve(target));
+  return relative === "" || (!!relative && !relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
+function isSamePath(left, right) {
+  const leftPath = path.resolve(left);
+  const rightPath = path.resolve(right);
+  return process.platform === "win32"
+    ? leftPath.toLowerCase() === rightPath.toLowerCase()
+    : leftPath === rightPath;
+}
+
 function safeFile(root, requestPath) {
   const resolved = path.resolve(root, requestPath.replace(/^\/+/, ""));
-  if (!resolved.startsWith(path.resolve(root))) {
+  if (!isWithin(root, resolved)) {
     return null;
   }
   return resolved;
 }
 
 function listAssets() {
-  if (!fs.existsSync(drawablesRoot)) {
-    return [];
+  const assets = new Map();
+
+  for (const root of [templateDrawablesRoot, localDrawablesRoot]) {
+    if (!fs.existsSync(root)) {
+      continue;
+    }
+    for (const name of fs.readdirSync(root)) {
+      if (!/\.(png|jpg|jpeg|svg)$/i.test(name)) {
+        continue;
+      }
+      assets.set(name, {
+        filename: name,
+        url: `/drawables/${encodeURIComponent(name)}`
+      });
+    }
   }
 
-  return fs.readdirSync(drawablesRoot)
-    .filter((name) => /\.(png|jpg|jpeg|svg)$/i.test(name))
-    .map((name) => ({
-      filename: name,
-      url: `/drawables/${encodeURIComponent(name)}`
-    }))
+  return [...assets.values()]
     .sort((a, b) => a.filename.localeCompare(b.filename));
 }
 
-function compileDesign() {
-  return spawnSync(process.execPath, [compilerPath], {
+function activeDesignPath() {
+  return fs.existsSync(localDesignPath) ? localDesignPath : templateDesignPath;
+}
+
+function activeGeneratedPath() {
+  return fs.existsSync(localDesignPath) ? localGeneratedPath : templateGeneratedPath;
+}
+
+function readActiveDesign() {
+  return JSON.parse(fs.readFileSync(activeDesignPath(), "utf8"));
+}
+
+function writeLocalDesign(design) {
+  fs.mkdirSync(path.dirname(localDesignPath), { recursive: true });
+  fs.writeFileSync(localDesignPath, `${JSON.stringify(design, null, 2)}\n`, "utf8");
+}
+
+function compileDesign(designFile = activeDesignPath(), outFile = activeGeneratedPath()) {
+  fs.mkdirSync(path.dirname(outFile), { recursive: true });
+  return spawnSync(process.execPath, [compilerPath, "--design", designFile, "--out", outFile], {
     cwd: repoRoot,
     encoding: "utf8"
   });
 }
 
-function resolveProjectFolder(value) {
-  const raw = String(value || repoRoot).trim();
-  if (!raw) {
-    throw new Error("Project folder is required.");
+function resolveCodexProjectFolder(value) {
+  fs.mkdirSync(localRoot, { recursive: true });
+  const raw = String(value || localRoot).trim() || localRoot;
+  const resolved = path.resolve(path.isAbsolute(raw) ? raw : path.join(repoRoot, raw));
+  if (!isSamePath(resolved, localRoot)) {
+    throw new Error("Browser Codex is limited to codex-face/local so it cannot update Git-tracked template files.");
   }
-  const resolved = path.resolve(raw);
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
     throw new Error("Project folder must be an existing directory.");
   }
@@ -210,6 +256,20 @@ function codexCommandDisplay(projectFolder) {
   return `${codexCommand} --ask-for-approval never exec -C ${shellQuote(projectFolder)} --sandbox workspace-write -`;
 }
 
+function codexLocalGuard(prompt) {
+  return [
+    "Codex Face browser runner guard:",
+    `- Treat ${relativeRepoPath(localRoot)} as the only writable workspace.`,
+    `- Do not edit ${relativeRepoPath(templateDesignPath)}, ${relativeRepoPath(templateGeneratedPath)}, or ${relativeRepoPath(templateDrawablesRoot)}.`,
+    "- Write custom design JSON to design/face-design.json in this local workspace.",
+    "- Write generated Monkey C to source/FaceDesign.mc in this local workspace.",
+    "- Put custom bitmap/vector assets under resources/drawables/ in this local workspace.",
+    "- Regenerate with: node ../../tools/design/compile-design.js --design design/face-design.json --out source/FaceDesign.mc",
+    "",
+    prompt.trim()
+  ].join("\n");
+}
+
 function spawnCodex(args, options) {
   if (process.platform !== "win32") {
     return spawn(codexCommand, args, options);
@@ -323,18 +383,18 @@ function safeSnapshotName(value) {
 
 function snapshotPath(name) {
   const safeName = safeSnapshotName(name).replace(/\.json$/i, "");
-  return path.join(snapshotsRoot, `${safeName}.json`);
+  return path.join(localSnapshotsRoot, `${safeName}.json`);
 }
 
 function listSnapshots() {
-  if (!fs.existsSync(snapshotsRoot)) {
+  if (!fs.existsSync(localSnapshotsRoot)) {
     return [];
   }
 
-  return fs.readdirSync(snapshotsRoot)
+  return fs.readdirSync(localSnapshotsRoot)
     .filter((name) => name.endsWith(".json"))
     .map((filename) => {
-      const file = path.join(snapshotsRoot, filename);
+      const file = path.join(localSnapshotsRoot, filename);
       const stat = fs.statSync(file);
       return {
         name: filename.replace(/\.json$/i, ""),
@@ -347,15 +407,16 @@ function listSnapshots() {
 
 async function handleApi(req, res, url) {
   if (req.method === "GET" && url.pathname === "/api/design") {
-    return send(res, 200, fs.readFileSync(designPath, "utf8"));
+    return send(res, 200, fs.readFileSync(activeDesignPath(), "utf8"));
   }
 
   if (req.method === "GET" && url.pathname === "/api/codex/info") {
-    const projectFolder = resolveProjectFolder(repoRoot);
+    const projectFolder = resolveCodexProjectFolder(localRoot);
     const active = activeCodexJob();
     return sendJson(res, 200, {
       ok: true,
       defaultProjectFolder: projectFolder,
+      allowedProjectRoot: projectFolder,
       command: codexCommandDisplay(projectFolder),
       sandbox: "workspace-write",
       approval: "never",
@@ -366,15 +427,21 @@ async function handleApi(req, res, url) {
   if (req.method === "POST" && url.pathname === "/api/codex/run") {
     const raw = await readBody(req);
     const parsed = raw ? JSON.parse(raw) : {};
-    const projectFolder = resolveProjectFolder(parsed.projectFolder);
+    let projectFolder;
+    try {
+      projectFolder = resolveCodexProjectFolder(parsed.projectFolder);
+    } catch (error) {
+      return sendJson(res, 400, { ok: false, error: error.message });
+    }
     let prompt = String(parsed.prompt || "").trim();
     if (!prompt) {
       return sendJson(res, 400, { ok: false, error: "Prompt is required." });
     }
     if (parsed.includeDesign === true) {
-      const currentDesign = parsed.design || JSON.parse(fs.readFileSync(designPath, "utf8"));
+      const currentDesign = parsed.design || readActiveDesign();
       prompt = `${prompt}\n\n<current-face-design.json>\n${JSON.stringify(currentDesign, null, 2)}\n</current-face-design.json>`;
     }
+    prompt = codexLocalGuard(prompt);
     try {
       const job = startCodexJob(projectFolder, prompt);
       return sendJson(res, 200, { ok: true, job: publicJob(job) });
@@ -405,7 +472,7 @@ async function handleApi(req, res, url) {
   if (req.method === "POST" && url.pathname === "/api/design") {
     const raw = await readBody(req);
     const parsed = JSON.parse(raw);
-    fs.writeFileSync(designPath, `${JSON.stringify(parsed, null, 2)}\n`, "utf8");
+    writeLocalDesign(parsed);
     const compile = compileDesign();
     if (compile.status !== 0) {
       return sendJson(res, 500, {
@@ -415,7 +482,9 @@ async function handleApi(req, res, url) {
     }
     return sendJson(res, 200, {
       ok: true,
-      output: compile.stdout.trim()
+      output: compile.stdout.trim(),
+      designPath: relativeRepoPath(localDesignPath),
+      generatedPath: relativeRepoPath(localGeneratedPath)
     });
   }
 
@@ -428,9 +497,9 @@ async function handleApi(req, res, url) {
   if (req.method === "POST" && url.pathname === "/api/snapshots") {
     const raw = await readBody(req);
     const parsed = raw ? JSON.parse(raw) : {};
-    const design = parsed.design || JSON.parse(fs.readFileSync(designPath, "utf8"));
+    const design = parsed.design || readActiveDesign();
     const file = snapshotPath(parsed.name);
-    fs.mkdirSync(snapshotsRoot, { recursive: true });
+    fs.mkdirSync(localSnapshotsRoot, { recursive: true });
     fs.writeFileSync(file, `${JSON.stringify(design, null, 2)}\n`, "utf8");
     return sendJson(res, 200, {
       ok: true,
@@ -491,7 +560,12 @@ async function handle(req, res) {
     }
 
     if (url.pathname.startsWith("/drawables/")) {
-      const file = safeFile(drawablesRoot, decodeURIComponent(url.pathname.replace("/drawables/", "")));
+      const assetPath = decodeURIComponent(url.pathname.replace("/drawables/", ""));
+      const localFile = safeFile(localDrawablesRoot, assetPath);
+      const templateFile = safeFile(templateDrawablesRoot, assetPath);
+      const file = localFile && fs.existsSync(localFile) && fs.statSync(localFile).isFile()
+        ? localFile
+        : templateFile;
       if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
         return sendJson(res, 404, { ok: false, error: "Asset not found" });
       }

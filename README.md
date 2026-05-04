@@ -1,6 +1,6 @@
 # Codex Face
 
-Codex Face is an OSS-friendly Garmin Connect IQ watch face project for designing a watch face through conversation with Codex. The browser UI is a preview and light-adjustment tool, while `codex-face/design/face-design.json` remains the source of truth.
+Codex Face is an OSS-friendly Garmin Connect IQ watch face project for designing a watch face through conversation with Codex. The tracked `codex-face/design/face-design.json` is the template design. Browser saves and personal Codex customizations are written under ignored `codex-face/local/`.
 
 Japanese documentation is available in [README.ja.md](README.ja.md).
 
@@ -76,7 +76,7 @@ Main features:
 - Save the main design
 - Save and load temporary snapshots
 - Export a PNG preview
-- Run lightweight Codex CLI requests from the local web UI against a chosen project folder
+- Run lightweight Codex CLI requests from the local web UI inside the ignored local workspace
 
 ## Build
 
@@ -86,16 +86,22 @@ Build a PRG for the default tactix 8 / fēnix 8 47 mm target:
 .\codex-face\scripts\build.ps1 -Device fenix847mm
 ```
 
-The build script regenerates:
+If `codex-face\local\design\face-design.json` exists, the build script uses it and regenerates:
 
 ```text
-codex-face\source\FaceDesign.mc
+codex-face\local\source\FaceDesign.mc
 ```
 
 and writes:
 
 ```text
 codex-face\bin\CodexFace.prg
+```
+
+To build the tracked template instead of the local custom design, pass `-Template`:
+
+```powershell
+.\codex-face\scripts\build.ps1 -Device fenix847mm -Template
 ```
 
 ## Install On A Watch
@@ -120,13 +126,15 @@ Do not commit personal data. This repository should contain only source code, pu
 
 Runtime health/weather values are read on the user's device. They are not committed unless someone manually exports screenshots, snapshots, or logs containing private data.
 
-The browser `Codex` tab stores the project folder in browser local storage. Each Run Codex job writes a local debug log under `codex-face/logs/codex-jobs/`, and that directory is ignored by Git. Job output is not written to tracked files.
+The browser `Codex` tab is confined to `codex-face/local/` so it cannot update Git-tracked template files. Each Run Codex job writes a local debug log under `codex-face/logs/codex-jobs/`, and that directory is ignored by Git. Job output is not written to tracked files.
 
 Ignored local/private files include:
 
 - `codex-face/bin/`
 - `codex-face/previews/*.png`
 - `codex-face/design/snapshots/*.json`
+- `codex-face/local/`
+- `codex-face/logs/`
 - Garmin developer keys
 - `.prg`, `.iq`, debug XML, MIR, and generated build outputs
 - `.env` and other secrets
