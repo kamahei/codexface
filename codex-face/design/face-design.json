@@ -12,7 +12,14 @@
     "accent": "#00d1b2",
     "warning": "#ff5a5f"
   },
+  "aod": {
+    "enabled": true,
+    "background": "#000000",
+    "color": "#6f7c8c",
+    "burnInShiftPixels": 10
+  },
   "sample": {
+    "awake": true,
     "time": "10:08",
     "date": "MAY 04",
     "dateEn": "MAY 04",
@@ -228,7 +235,8 @@
       "type": "background",
       "visible": true,
       "zIndex": 0,
-      "color": "#05080c"
+      "color": "#05080c",
+      "aodColor": "#000000"
     },
     {
       "id": "minute-ticks",
@@ -246,7 +254,8 @@
       "minorWidth": 2,
       "majorColor": "#f4f7fb",
       "minorColor": "#3d4a58",
-      "startAngleDeg": -90
+      "startAngleDeg": -90,
+      "aodHidden": true
     },
     {
       "id": "hour-hand",
@@ -261,7 +270,8 @@
       "width": 16,
       "color": "#f4f7fb",
       "angleOffsetDeg": 0,
-      "capRadius": 0
+      "capRadius": 0,
+      "aodHidden": true
     },
     {
       "id": "minute-hand",
@@ -276,7 +286,8 @@
       "width": 10,
       "color": "#cdd6e1",
       "angleOffsetDeg": 0,
-      "capRadius": 0
+      "capRadius": 0,
+      "aodHidden": true
     },
     {
       "id": "second-hand",
@@ -293,6 +304,7 @@
       "angleOffsetDeg": 0,
       "capRadius": 0,
       "activeOnly": true,
+      "aodHidden": true,
       "locked": false
     },
     {
@@ -305,6 +317,7 @@
       "radius": 10,
       "strokeWidth": 10,
       "color": "#f4f7fb",
+      "aodHidden": true,
       "locked": false
     },
     {
@@ -317,6 +330,7 @@
       "radius": 4,
       "strokeWidth": 4,
       "color": "#05080c",
+      "aodHidden": true,
       "locked": false
     },
     {
@@ -331,6 +345,7 @@
       "suffix": "",
       "font": "large",
       "color": "#9aa8b8",
+      "aodColor": "#6f7c8c",
       "align": "center",
       "valign": "middle"
     }

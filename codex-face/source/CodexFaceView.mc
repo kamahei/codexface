@@ -27,6 +27,7 @@ class CodexFaceView extends WatchUi.WatchFace {
 
     function onUpdate(dc as Dc) as Void {
         var clockTime = System.getClockTime();
+        var deviceSettings = System.getDeviceSettings();
         var timeString = Lang.format("$1$:$2$", [
             clockTime.hour.format("%02d"),
             clockTime.min.format("%02d")
@@ -53,17 +54,21 @@ class CodexFaceView extends WatchUi.WatchFace {
         put(data, "dateWeekJa", Lang.format("$1$ $2$", [dateJa, weekdayJa]));
         put(data, "time", timeString);
         addSystemData(data);
-        addDeviceSettingsData(data);
+        addDeviceSettingsData(data, deviceSettings);
         addActivityData(data, ActivityMonitor.getInfo());
         addSensorHistoryData(data);
         addUserProfileData(data);
         addWeatherData(data);
         addComplicationData(data);
 
-        FaceDesign.draw(dc, clockTime, data, _isAwake);
+        FaceDesign.draw(dc, clockTime, data, _isAwake, deviceRequiresBurnInProtection(deviceSettings));
     }
 
     function onHide() as Void {
+    }
+
+    function onPartialUpdate(dc as Dc) as Void {
+        // AOD keeps second-by-second partial updates empty; minute redraws handle the sleep face.
     }
 
     function onExitSleep() as Void {
@@ -166,9 +171,11 @@ class CodexFaceView extends WatchUi.WatchFace {
         }
     }
 
-    private function addDeviceSettingsData(data as Dictionary) as Void {
-        var settings = System.getDeviceSettings();
+    private function deviceRequiresBurnInProtection(settings) as Boolean {
+        return (settings has :requiresBurnInProtection) && (settings.requiresBurnInProtection == true);
+    }
 
+    private function addDeviceSettingsData(data as Dictionary, settings) as Void {
         putBool(data, "vibrateOn", settings.vibrateOn);
         putBool(data, "tonesOn", settings.tonesOn);
         putBool(data, "phoneConnected", settings.phoneConnected);

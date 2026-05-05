@@ -384,6 +384,10 @@ h2 {
   color: #7f8b9b;
 }
 
+.part-row.power-hidden {
+  opacity: 0.58;
+}
+
 .icon-button {
   width: 30px;
   min-height: 30px;
@@ -515,6 +519,13 @@ h2 {
 .field label {
   color: #aab6c5;
   font-size: 13px;
+}
+
+.field-section-label {
+  margin: 10px 0 7px;
+  color: #c9d4e2;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .field input,

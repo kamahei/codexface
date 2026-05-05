@@ -123,6 +123,56 @@ function colorToMonkey(hex, fallback = "#000000") {
   return `0x${normalized.toUpperCase()}`;
 }
 
+function capKey(key) {
+  return `${key.slice(0, 1).toUpperCase()}${key.slice(1)}`;
+}
+
+function aodConfig(design) {
+  return design?.aod && typeof design.aod === "object" ? design.aod : {};
+}
+
+function aodShiftPixels(design) {
+  const config = aodConfig(design);
+  if (config.enabled === false || config.burnInShift === false) {
+    return 0;
+  }
+  return Math.max(0, Math.round(Number(config.burnInShiftPixels ?? 10)));
+}
+
+function aodColor(element, key, design) {
+  const directKey = `aod${capKey(key)}`;
+  if (typeof element[directKey] === "string") {
+    return element[directKey];
+  }
+  if (key === "color" && typeof element.aodColor === "string") {
+    return element.aodColor;
+  }
+  if (element.type === "background" && typeof aodConfig(design).background === "string") {
+    return aodConfig(design).background;
+  }
+  if (typeof aodConfig(design).color === "string") {
+    return aodConfig(design).color;
+  }
+  return null;
+}
+
+function colorExpression(element, key, fallback, design) {
+  const normal = colorToMonkey(element[key], fallback);
+  const lowPower = aodColor(element, key, design);
+  if (!lowPower) {
+    return normal;
+  }
+  return `(isAwake ? ${normal} : ${colorToMonkey(lowPower, fallback)})`;
+}
+
+function coordinateExpression(element, key, design) {
+  const base = num(element[key], `${element.id}.${key}`);
+  if (aodShiftPixels(design) <= 0 || element.aodNoShift === true) {
+    return base;
+  }
+  return `(${base} + aodOffset${key.toUpperCase()})`;
+}
+
 function mcString(value) {
   return JSON.stringify(String(value ?? ""));
 }
@@ -326,75 +376,110 @@ function usedSources(elements) {
     .filter(Boolean))].sort();
 }
 
-function lineForElement(element) {
+function powerCondition(element) {
+  const conditions = [];
+  const aodOnly = element.aodOnly === true || element.sleepOnly === true;
+  const awakeOnly = element.activeOnly === true || element.awakeOnly === true || element.aodHidden === true || element.sleepHidden === true;
+  if (aodOnly) {
+    conditions.push("!isAwake");
+  }
+  if (awakeOnly) {
+    conditions.push("isAwake");
+  }
+  return conditions.join(" && ");
+}
+
+function guardPower(element, lines) {
+  const condition = powerCondition(element);
+  if (!condition) {
+    return lines;
+  }
+  return [
+    `        if (${condition}) {`,
+    ...lines.map((line) => `    ${line}`),
+    "        }"
+  ];
+}
+
+function lineForElement(element, design) {
   const type = element.type;
+  const x = "x" in element ? coordinateExpression(element, "x", design) : "0";
+  const y = "y" in element ? coordinateExpression(element, "y", design) : "0";
+  let lines;
 
   if (type === "background") {
-    return [
-      `        dc.setColor(${colorToMonkey(element.color)}, ${colorToMonkey(element.color)});`,
+    const color = colorExpression(element, "color", design.theme?.background || "#000000", design);
+    lines = [
+      `        dc.setColor(${color}, ${color});`,
       "        dc.clear();"
     ];
+    return guardPower(element, lines);
   }
 
   if (type === "bitmap") {
     if (!element.resourceId) {
-      return [`        // Bitmap ${element.id} has no resourceId yet.`];
+      return guardPower(element, [`        // Bitmap ${element.id} has no resourceId yet.`]);
     }
-    return [
-      `        drawBitmap(dc, $.Rez.Drawables.${element.resourceId}, ${num(element.x, `${element.id}.x`)}, ${num(element.y, `${element.id}.y`)}, ${num(element.width, `${element.id}.width`)}, ${num(element.height, `${element.id}.height`)}, ${rotationToMonkey(element)});`
+    lines = [
+      `        drawBitmap(dc, $.Rez.Drawables.${element.resourceId}, ${x}, ${y}, ${num(element.width, `${element.id}.width`)}, ${num(element.height, `${element.id}.height`)}, ${rotationToMonkey(element)});`
     ];
+    return guardPower(element, lines);
   }
 
   if (type === "ring") {
-    return [
-      `        dc.setColor(${colorToMonkey(element.color)}, Graphics.COLOR_TRANSPARENT);`,
+    lines = [
+      `        dc.setColor(${colorExpression(element, "color", "#ffffff", design)}, Graphics.COLOR_TRANSPARENT);`,
       `        dc.setPenWidth(${num(element.strokeWidth ?? 1, `${element.id}.strokeWidth`)});`,
-      `        dc.drawCircle(${num(element.x, `${element.id}.x`)}, ${num(element.y, `${element.id}.y`)}, ${num(element.radius, `${element.id}.radius`)});`
+      `        dc.drawCircle(${x}, ${y}, ${num(element.radius, `${element.id}.radius`)});`
     ];
+    return guardPower(element, lines);
   }
 
   if (type === "ticks") {
-    return [
-      `        drawTicks(dc, ${num(element.x, `${element.id}.x`)}, ${num(element.y, `${element.id}.y`)}, ${num(element.count, `${element.id}.count`)}, ${num(element.radiusOuter, `${element.id}.radiusOuter`)}, ${num(element.majorEvery ?? 5, `${element.id}.majorEvery`)}, ${num(element.majorLength ?? 16, `${element.id}.majorLength`)}, ${num(element.minorLength ?? 8, `${element.id}.minorLength`)}, ${num(element.majorWidth ?? 3, `${element.id}.majorWidth`)}, ${num(element.minorWidth ?? 1, `${element.id}.minorWidth`)}, ${colorToMonkey(element.majorColor)}, ${colorToMonkey(element.minorColor)}, ${dec(element.startAngleDeg ?? -90, `${element.id}.startAngleDeg`)});`
+    lines = [
+      `        drawTicks(dc, ${x}, ${y}, ${num(element.count, `${element.id}.count`)}, ${num(element.radiusOuter, `${element.id}.radiusOuter`)}, ${num(element.majorEvery ?? 5, `${element.id}.majorEvery`)}, ${num(element.majorLength ?? 16, `${element.id}.majorLength`)}, ${num(element.minorLength ?? 8, `${element.id}.minorLength`)}, ${num(element.majorWidth ?? 3, `${element.id}.majorWidth`)}, ${num(element.minorWidth ?? 1, `${element.id}.minorWidth`)}, ${colorExpression(element, "majorColor", "#ffffff", design)}, ${colorExpression(element, "minorColor", "#777777", design)}, ${dec(element.startAngleDeg ?? -90, `${element.id}.startAngleDeg`)});`
     ];
+    return guardPower(element, lines);
   }
 
   if (type === "text") {
-    return [
-      `        dc.setColor(${colorToMonkey(element.color)}, Graphics.COLOR_TRANSPARENT);`,
-      `        drawRotatedText(dc, ${num(element.x, `${element.id}.x`)}, ${num(element.y, `${element.id}.y`)}, ${fontToMonkey(element.font)}, ${mcString(element.text)}, ${justifyToMonkey(element)}, ${rotationToMonkey(element)});`
+    lines = [
+      `        dc.setColor(${colorExpression(element, "color", "#ffffff", design)}, Graphics.COLOR_TRANSPARENT);`,
+      `        drawRotatedText(dc, ${x}, ${y}, ${fontToMonkey(element.font)}, ${mcString(element.text)}, ${justifyToMonkey(element)}, ${rotationToMonkey(element)});`
     ];
+    return guardPower(element, lines);
   }
 
   if (type === "hourNumerals") {
-    return [
-      `        drawHourNumerals(dc, ${num(element.x, `${element.id}.x`)}, ${num(element.y, `${element.id}.y`)}, ${num(element.radius ?? 160, `${element.id}.radius`)}, ${fontToMonkey(element.font)}, ${colorToMonkey(element.color)}, ${mcString(element.mode || "cardinal")}, ${numbersToMonkey(element.numbers)}, ${justifyToMonkey(element)}, ${rotationToMonkey(element)});`
+    lines = [
+      `        drawHourNumerals(dc, ${x}, ${y}, ${num(element.radius ?? 160, `${element.id}.radius`)}, ${fontToMonkey(element.font)}, ${colorExpression(element, "color", "#ffffff", design)}, ${mcString(element.mode || "cardinal")}, ${numbersToMonkey(element.numbers)}, ${justifyToMonkey(element)}, ${rotationToMonkey(element)});`
     ];
+    return guardPower(element, lines);
   }
 
   if (type === "dataText") {
-    return [
-      `        dc.setColor(${colorToMonkey(element.color)}, Graphics.COLOR_TRANSPARENT);`,
-      `        drawRotatedText(dc, ${num(element.x, `${element.id}.x`)}, ${num(element.y, `${element.id}.y`)}, ${fontToMonkey(element.font)}, ${dataTextExpressionToMonkey(element, "date")}, ${justifyToMonkey(element)}, ${rotationToMonkey(element)});`
+    lines = [
+      `        dc.setColor(${colorExpression(element, "color", "#ffffff", design)}, Graphics.COLOR_TRANSPARENT);`,
+      `        drawRotatedText(dc, ${x}, ${y}, ${fontToMonkey(element.font)}, ${dataTextExpressionToMonkey(element, "date")}, ${justifyToMonkey(element)}, ${rotationToMonkey(element)});`
     ];
+    return guardPower(element, lines);
   }
 
   if (type === "iconDataText") {
-    return [
-      `        drawIconDataText(dc, ${num(element.x, `${element.id}.x`)}, ${num(element.y, `${element.id}.y`)}, ${fontToMonkey(element.font)}, ${iconResourceExpressionToMonkey(element)}, ${iconNameExpressionToMonkey(element)}, ${dataTextExpressionToMonkey(element, "steps")}, ${colorToMonkey(element.color)}, ${colorToMonkey(element.iconColor || element.color)}, ${num(element.iconSize ?? 14, `${element.id}.iconSize`)}, ${num(element.gap ?? 5, `${element.id}.gap`)}, ${mcString(element.align || "center")}, ${rotationToMonkey(element)});`
+    lines = [
+      `        drawIconDataText(dc, ${x}, ${y}, ${fontToMonkey(element.font)}, ${iconResourceExpressionToMonkey(element)}, ${iconNameExpressionToMonkey(element)}, ${dataTextExpressionToMonkey(element, "steps")}, ${colorExpression(element, "color", "#ffffff", design)}, ${colorExpression(element, "iconColor", element.iconColor || element.color || "#ffffff", design)}, ${num(element.iconSize ?? 14, `${element.id}.iconSize`)}, ${num(element.gap ?? 5, `${element.id}.gap`)}, ${mcString(element.align || "center")}, ${rotationToMonkey(element)});`
     ];
+    return guardPower(element, lines);
   }
 
   if (type === "hand") {
-    const activeGuard = element.activeOnly ? " && isAwake" : "";
-    return [
-      `        if (${element.visible !== false}${activeGuard}) {`,
-      `            drawHand(dc, ${num(element.x, `${element.id}.x`)}, ${num(element.y, `${element.id}.y`)}, ${angleExpression(element)}, ${num(element.length, `${element.id}.length`)}, ${num(element.tailLength ?? 0, `${element.id}.tailLength`)}, ${num(element.width, `${element.id}.width`)}, ${colorToMonkey(element.color)}, ${num(element.capRadius ?? 0, `${element.id}.capRadius`)});`,
-      "        }"
+    lines = [
+      `        drawHand(dc, ${x}, ${y}, ${angleExpression(element)}, ${num(element.length, `${element.id}.length`)}, ${num(element.tailLength ?? 0, `${element.id}.tailLength`)}, ${num(element.width, `${element.id}.width`)}, ${colorExpression(element, "color", "#ffffff", design)}, ${num(element.capRadius ?? 0, `${element.id}.capRadius`)});`
     ];
+    return guardPower(element, lines);
   }
 
-  return [`        // Unsupported element type ${type} for ${element.id}.`];
+  return guardPower(element, [`        // Unsupported element type ${type} for ${element.id}.`]);
 }
 
 function angleExpression(element) {
@@ -414,7 +499,7 @@ function angleExpression(element) {
 
 function generateMonkeyC(design, designSourceLabel = "codex-face/design/face-design.json") {
   const elements = sortedElements(design);
-  const body = elements.flatMap(lineForElement).join("\n");
+  const body = elements.flatMap((element) => lineForElement(element, design)).join("\n");
   const sources = usedSources(elements);
   const enumHelpers = monkeyEnumHelpers(sources);
   const sourceValueReturn = enumHelpers ? "enumValue(source, value.toString())" : "value.toString()";
@@ -422,6 +507,7 @@ function generateMonkeyC(design, designSourceLabel = "codex-face/design/face-des
     .map((source) => `        if (source.equals(${mcString(source)})) { return true; }`)
     .join("\n");
   const sourceBody = sourceChecks ? `${sourceChecks}\n        return false;` : "        return false;";
+  const burnInShift = aodShiftPixels(design);
 
   const normalizedDesignSourceLabel = designSourceLabel.split(path.sep).join("/");
 
@@ -435,9 +521,39 @@ import Toybox.WatchUi;
 
 module FaceDesign {
 
-    function draw(dc as Dc, clockTime as System.ClockTime, data as Dictionary, isAwake as Boolean) as Void {
+    function draw(dc as Dc, clockTime as System.ClockTime, data as Dictionary, isAwake as Boolean, burnInProtected as Boolean) as Void {
+        var aodOffsetX = isAwake ? 0 : burnInOffsetX(clockTime, burnInProtected, ${burnInShift});
+        var aodOffsetY = isAwake ? 0 : burnInOffsetY(clockTime, burnInProtected, ${burnInShift});
 ${body}
         dc.setPenWidth(1);
+    }
+
+    function burnInOffsetX(clockTime as System.ClockTime, burnInProtected as Boolean, amount as Number) as Number {
+        if (!burnInProtected || amount <= 0) { return 0; }
+        var index = clockTime.min % 9;
+        if (index == 0) { return -amount; }
+        if (index == 1) { return 0; }
+        if (index == 2) { return amount; }
+        if (index == 3) { return amount; }
+        if (index == 4) { return amount; }
+        if (index == 5) { return 0; }
+        if (index == 6) { return -amount; }
+        if (index == 7) { return -amount; }
+        return 0;
+    }
+
+    function burnInOffsetY(clockTime as System.ClockTime, burnInProtected as Boolean, amount as Number) as Number {
+        if (!burnInProtected || amount <= 0) { return 0; }
+        var index = clockTime.min % 9;
+        if (index == 0) { return -amount; }
+        if (index == 1) { return -amount; }
+        if (index == 2) { return -amount; }
+        if (index == 3) { return 0; }
+        if (index == 4) { return amount; }
+        if (index == 5) { return amount; }
+        if (index == 6) { return amount; }
+        if (index == 7) { return 0; }
+        return 0;
     }
 
     function sourceValue(data as Dictionary, source as String) as String {

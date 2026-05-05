@@ -11,6 +11,7 @@ const snapshotNameEl = document.querySelector("#snapshotName");
 const snapshotSelectEl = document.querySelector("#snapshotSelect");
 const loadSnapshotButton = document.querySelector("#loadSnapshotButton");
 const positionFieldsEl = document.querySelector("#positionFields");
+const powerFieldsEl = document.querySelector("#powerFields");
 const rotationFieldsEl = document.querySelector("#rotationFields");
 const dataFieldsEl = document.querySelector("#dataFields");
 const fontFieldsEl = document.querySelector("#fontFields");
@@ -33,6 +34,7 @@ const gridToggleEl = document.querySelector("#gridToggle");
 const gridDivisionsEl = document.querySelector("#gridDivisions");
 const gridValueEl = document.querySelector("#gridValue");
 const snapToggleEl = document.querySelector("#snapToggle");
+const aodPreviewToggleEl = document.querySelector("#aodPreviewToggle");
 const installDialogEl = document.querySelector("#installDialog");
 const installDialogCloseEl = document.querySelector("#installDialogClose");
 const installDialogCloseButtonEl = document.querySelector("#installDialogCloseButton");
@@ -141,6 +143,17 @@ const I18N_OVERRIDES = {
     includeDesign: "Include current face JSON",
     commandPreview: "Command preview",
     installWatch: "Install to Watch",
+    aodPreview: "AOD Preview",
+    powerHeading: "Screen",
+    showOnActive: "Active screen",
+    showOnAod: "AOD screen",
+    burnInShift: "burn-in shift",
+    normalColors: "Active colors",
+    aodColors: "AOD colors",
+    bothScreens: "Both",
+    activeOnly: "Active",
+    aodOnly: "AOD",
+    paletteAddAod: "Add AOD",
     installDialogTitle: "Install to Watch",
     installStepSave: "Save current face",
     installStepBuild: "Build PRG",
@@ -225,6 +238,17 @@ const I18N_OVERRIDES = {
     includeDesign: "現在のフェイスJSONを含める",
     commandPreview: "コマンドプレビュー",
     installWatch: "時計へ出力",
+    aodPreview: "\u5e38\u6642\u8868\u793a\u30d7\u30ec\u30d3\u30e5\u30fc",
+    powerHeading: "\u8868\u793a\u753b\u9762",
+    showOnActive: "\u901a\u5e38\u753b\u9762",
+    showOnAod: "\u5e38\u6642\u8868\u793a\u753b\u9762",
+    burnInShift: "\u713c\u304d\u4ed8\u304d\u5bfe\u7b56\u3067\u305a\u3089\u3059",
+    normalColors: "\u901a\u5e38\u8272",
+    aodColors: "\u5e38\u6642\u8868\u793a\u8272",
+    bothScreens: "\u4e21\u65b9",
+    activeOnly: "\u901a\u5e38",
+    aodOnly: "\u5e38\u6642\u8868\u793a",
+    paletteAddAod: "\u5e38\u6642\u8868\u793a\u306b\u8ffd\u52a0",
     installDialogTitle: "時計へ出力",
     installStepSave: "現在のフェイスを保存",
     installStepBuild: "PRGをビルド",
@@ -523,7 +547,8 @@ const BASIC_PART_TEMPLATES = [
     y: 227,
     radius: 218,
     strokeWidth: 5,
-    color: "#18202b"
+    color: "#18202b",
+    aodHidden: true
   },
   {
     id: "outer-ring-accent",
@@ -534,7 +559,8 @@ const BASIC_PART_TEMPLATES = [
     y: 227,
     radius: 211,
     strokeWidth: 3,
-    color: "#00d1b2"
+    color: "#00d1b2",
+    aodHidden: true
   },
   {
     id: "minute-ticks",
@@ -552,7 +578,8 @@ const BASIC_PART_TEMPLATES = [
     minorWidth: 2,
     majorColor: "#f4f7fb",
     minorColor: "#3d4a58",
-    startAngleDeg: -90
+    startAngleDeg: -90,
+    aodHidden: true
   },
   {
     id: "hour-numerals",
@@ -567,7 +594,8 @@ const BASIC_PART_TEMPLATES = [
     font: "medium",
     color: "#f4f7fb",
     align: "center",
-    valign: "middle"
+    valign: "middle",
+    aodHidden: true
   },
   {
     id: "hour-hand",
@@ -582,7 +610,8 @@ const BASIC_PART_TEMPLATES = [
     width: 16,
     color: "#f4f7fb",
     angleOffsetDeg: 0,
-    capRadius: 0
+    capRadius: 0,
+    aodHidden: true
   },
   {
     id: "minute-hand",
@@ -597,7 +626,8 @@ const BASIC_PART_TEMPLATES = [
     width: 10,
     color: "#cdd6e1",
     angleOffsetDeg: 0,
-    capRadius: 0
+    capRadius: 0,
+    aodHidden: true
   },
   {
     id: "second-hand",
@@ -613,7 +643,8 @@ const BASIC_PART_TEMPLATES = [
     color: "#ff5a5f",
     angleOffsetDeg: 0,
     capRadius: 0,
-    activeOnly: true
+    activeOnly: true,
+    aodHidden: true
   },
   {
     id: "center-cap",
@@ -624,7 +655,8 @@ const BASIC_PART_TEMPLATES = [
     y: 227,
     radius: 10,
     strokeWidth: 10,
-    color: "#f4f7fb"
+    color: "#f4f7fb",
+    aodHidden: true
   },
   {
     id: "center-accent",
@@ -635,7 +667,8 @@ const BASIC_PART_TEMPLATES = [
     y: 227,
     radius: 4,
     strokeWidth: 4,
-    color: "#05080c"
+    color: "#05080c",
+    aodHidden: true
   }
 ];
 
@@ -1314,12 +1347,138 @@ function isViewerVisible(element) {
   return element.visible !== false && !viewerHiddenIds.has(element.id);
 }
 
+function isAwakePreview() {
+  return aodPreviewToggleEl?.checked !== true;
+}
+
+function isElementActiveVisible(element) {
+  return element.aodOnly !== true && element.sleepOnly !== true;
+}
+
+function isElementAodVisible(element) {
+  return element.activeOnly !== true
+    && element.awakeOnly !== true
+    && element.aodHidden !== true
+    && element.sleepHidden !== true;
+}
+
+function isPowerVisible(element) {
+  if (isAwakePreview()) {
+    return isElementActiveVisible(element);
+  }
+  return isElementAodVisible(element);
+}
+
+function setElementActiveVisible(element, visible) {
+  if (visible) {
+    delete element.aodOnly;
+    delete element.sleepOnly;
+    return;
+  }
+  element.aodOnly = true;
+  delete element.activeOnly;
+  delete element.awakeOnly;
+  delete element.aodHidden;
+  delete element.sleepHidden;
+}
+
+function setElementAodVisible(element, visible) {
+  if (visible) {
+    delete element.activeOnly;
+    delete element.awakeOnly;
+    delete element.aodHidden;
+    delete element.sleepHidden;
+    return;
+  }
+  element.aodHidden = true;
+  delete element.aodOnly;
+  delete element.sleepOnly;
+}
+
+function aodConfig() {
+  return design?.aod && typeof design.aod === "object" ? design.aod : {};
+}
+
+function sampleRequiresBurnInProtection() {
+  const value = design.sample?.requiresBurnInProtection;
+  if (value === true) {
+    return true;
+  }
+  const text = String(value || "").toUpperCase();
+  return text === "YES" || text === "TRUE" || text === "1";
+}
+
+function aodOffset() {
+  const amount = Math.max(0, Math.round(Number(aodConfig().burnInShiftPixels || 0)));
+  if (isAwakePreview() || amount <= 0 || !sampleRequiresBurnInProtection()) {
+    return { x: 0, y: 0 };
+  }
+  const minute = sampleTime().min;
+  const index = minute % 9;
+  const points = [
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [0, 0]
+  ];
+  return {
+    x: points[index][0] * amount,
+    y: points[index][1] * amount
+  };
+}
+
+function elementPoint(element) {
+  const offset = element.aodNoShift === true ? { x: 0, y: 0 } : aodOffset();
+  return {
+    x: Number(element.x || 0) + offset.x,
+    y: Number(element.y || 0) + offset.y
+  };
+}
+
+function elementColor(element, key = "color", fallback = "#fff") {
+  if (!isAwakePreview()) {
+    const directKey = `aod${key.slice(0, 1).toUpperCase()}${key.slice(1)}`;
+    if (typeof element[directKey] === "string") {
+      return element[directKey];
+    }
+    if (key === "color" && typeof element.aodColor === "string") {
+      return element.aodColor;
+    }
+    if (element.type === "background" && typeof aodConfig().background === "string") {
+      return aodConfig().background;
+    }
+    if (typeof aodConfig().color === "string") {
+      return aodConfig().color;
+    }
+  }
+  return element[key] || fallback;
+}
+
+function defaultAodColor(element, key, fallback = "#ffffff") {
+  const directKey = aodColorFieldKey(key);
+  if (typeof element[directKey] === "string") {
+    return element[directKey];
+  }
+  if (element.type === "background" && typeof aodConfig().background === "string") {
+    return aodConfig().background;
+  }
+  if (typeof aodConfig().color === "string") {
+    return aodConfig().color;
+  }
+  return element[key] || fallback;
+}
+
 function sampleTime() {
   const parts = String(design.sample?.time || "10:08:37").split(":").map((value) => Number(value));
   return {
     hour: Number.isFinite(parts[0]) ? parts[0] : 10,
     min: Number.isFinite(parts[1]) ? parts[1] : 8,
-    sec: Number.isFinite(parts[2]) ? parts[2] : 37
+    sec: isAwakePreview() ? (Number.isFinite(parts[2]) ? parts[2] : 37) : 0
   };
 }
 
@@ -1391,10 +1550,11 @@ function drawWithRotation(element, draw) {
     draw();
     return;
   }
+  const point = elementPoint(element);
   ctx.save();
-  ctx.translate(Number(element.x || 0), Number(element.y || 0));
+  ctx.translate(point.x, point.y);
   ctx.rotate(degToRad(rotation));
-  ctx.translate(-Number(element.x || 0), -Number(element.y || 0));
+  ctx.translate(-point.x, -point.y);
   draw();
   ctx.restore();
 }
@@ -1403,6 +1563,7 @@ function renderAll() {
   renderCanvas();
   renderParts();
   renderPosition();
+  renderPower();
   renderRotation();
   renderData();
   renderFonts();
@@ -1417,6 +1578,7 @@ function renderCanvas() {
   const { width, height } = design.device;
   canvas.width = width;
   canvas.height = height;
+  canvas.classList.toggle("aod-preview", !isAwakePreview());
   ctx.save();
   ctx.clearRect(0, 0, width, height);
   ctx.beginPath();
@@ -1424,7 +1586,7 @@ function renderCanvas() {
   ctx.clip();
 
   for (const element of sortedElements()) {
-    if (!isViewerVisible(element)) {
+    if (!isViewerVisible(element) || !isPowerVisible(element)) {
       continue;
     }
     drawElement(element);
@@ -1436,22 +1598,23 @@ function renderCanvas() {
   ctx.restore();
 
   const selected = getSelected();
-  if (selected) {
+  if (selected && isViewerVisible(selected) && isPowerVisible(selected)) {
     drawSelection(selected);
   }
 }
 
 function drawElement(element) {
   if (element.type === "background") {
-    ctx.fillStyle = element.color || design.theme.background || "#000";
+    ctx.fillStyle = elementColor(element, "color", design.theme.background || "#000");
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   } else if (element.type === "bitmap") {
     drawWithRotation(element, () => drawBitmapElement(element));
   } else if (element.type === "ring") {
-    ctx.strokeStyle = element.color || "#fff";
+    const point = elementPoint(element);
+    ctx.strokeStyle = elementColor(element);
     ctx.lineWidth = Number(element.strokeWidth || 1);
     ctx.beginPath();
-    ctx.arc(Number(element.x || 0), Number(element.y || 0), Number(element.radius || 0), 0, Math.PI * 2);
+    ctx.arc(point.x, point.y, Number(element.radius || 0), 0, Math.PI * 2);
     ctx.stroke();
   } else if (element.type === "ticks") {
     drawTicks(element);
@@ -1471,9 +1634,10 @@ function drawBitmapElement(element) {
   if (!image) {
     return;
   }
+  const point = elementPoint(element);
   const width = Number(element.width || image.naturalWidth || 64);
   const height = Number(element.height || image.naturalHeight || 64);
-  ctx.drawImage(image, Number(element.x || 0) - width / 2, Number(element.y || 0) - height / 2, width, height);
+  ctx.drawImage(image, point.x - width / 2, point.y - height / 2, width, height);
 }
 
 function drawGrid() {
@@ -1512,27 +1676,26 @@ function drawTicks(element) {
   const count = Number(element.count || 60);
   const majorEvery = Number(element.majorEvery || 5);
   const start = Number(element.startAngleDeg || -90);
+  const point = elementPoint(element);
   for (let i = 0; i < count; i += 1) {
     const isMajor = i % majorEvery === 0;
     const length = Number(isMajor ? element.majorLength : element.minorLength);
     const radiusOuter = Number(element.radiusOuter || 200);
     const angle = degToRad(start + (360 / count) * i);
-    ctx.strokeStyle = isMajor ? element.majorColor : element.minorColor;
+    ctx.strokeStyle = isMajor ? elementColor(element, "majorColor", "#fff") : elementColor(element, "minorColor", "#777");
     ctx.lineWidth = Number(isMajor ? element.majorWidth : element.minorWidth);
     ctx.beginPath();
-    ctx.moveTo(Number(element.x) + (radiusOuter - length) * Math.cos(angle), Number(element.y) + (radiusOuter - length) * Math.sin(angle));
-    ctx.lineTo(Number(element.x) + radiusOuter * Math.cos(angle), Number(element.y) + radiusOuter * Math.sin(angle));
+    ctx.moveTo(point.x + (radiusOuter - length) * Math.cos(angle), point.y + (radiusOuter - length) * Math.sin(angle));
+    ctx.lineTo(point.x + radiusOuter * Math.cos(angle), point.y + radiusOuter * Math.sin(angle));
     ctx.stroke();
   }
 }
 
 function drawHand(element) {
-  if (element.activeOnly && design.sample?.awake === false) {
-    return;
-  }
   const angle = angleForHand(element);
-  const cx = Number(element.x || 0);
-  const cy = Number(element.y || 0);
+  const point = elementPoint(element);
+  const cx = point.x;
+  const cy = point.y;
   const half = Number(element.width || 4) / 2;
   const length = Number(element.length || 100);
   const tail = Number(element.tailLength || 0);
@@ -1543,7 +1706,7 @@ function drawHand(element) {
     cx + (x * cos) - (y * sin),
     cy + (x * sin) + (y * cos)
   ]);
-  ctx.fillStyle = element.color || "#fff";
+  ctx.fillStyle = elementColor(element);
   ctx.beginPath();
   ctx.moveTo(points[0][0], points[0][1]);
   points.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
@@ -1575,10 +1738,11 @@ function hourNumeralNumbers(element) {
 
 function drawHourNumerals(element) {
   const numbers = hourNumeralNumbers(element);
-  const cx = Number(element.x || 0);
-  const cy = Number(element.y || 0);
+  const point = elementPoint(element);
+  const cx = point.x;
+  const cy = point.y;
   const radius = Number(element.radius || 160);
-  ctx.fillStyle = element.color || "#fff";
+  ctx.fillStyle = elementColor(element);
   ctx.font = fonts[element.font] || fonts.medium;
   ctx.textAlign = element.align || "center";
   ctx.textBaseline = {
@@ -1598,7 +1762,8 @@ function drawHourNumerals(element) {
 
 function drawText(element) {
   const text = element.type === "dataText" ? dataTextValue(element) : String(element.text || "");
-  ctx.fillStyle = element.color || "#fff";
+  const point = elementPoint(element);
+  ctx.fillStyle = elementColor(element);
   ctx.font = fonts[element.font] || fonts.tiny;
   ctx.textAlign = element.align || "center";
   ctx.textBaseline = {
@@ -1606,11 +1771,12 @@ function drawText(element) {
     middle: "middle",
     bottom: "bottom"
   }[element.valign || "middle"];
-  ctx.fillText(text, Number(element.x || 0), Number(element.y || 0));
+  ctx.fillText(text, point.x, point.y);
 }
 
 function drawIconDataText(element) {
   const text = dataTextValue(element);
+  const point = elementPoint(element);
   const iconSize = Number(element.iconSize || 14);
   const gap = Number(element.gap || 5);
   const fixedIconAsset = iconAssetForElement(element);
@@ -1623,14 +1789,14 @@ function drawIconDataText(element) {
   ctx.font = fonts[element.font] || fonts.tiny;
   const textWidth = ctx.measureText(text).width;
   const totalWidth = hasIcon ? (hasText ? iconSize + gap + textWidth : iconSize) : textWidth;
-  let startX = Number(element.x || 0);
+  let startX = point.x;
   if ((element.align || "center") === "center") {
     startX -= totalWidth / 2;
   } else if (element.align === "right") {
     startX -= totalWidth;
   }
 
-  const y = Number(element.y || 0);
+  const y = point.y;
   const textX = hasIcon && hasText ? startX + iconSize + gap : startX;
   if (iconAsset) {
     const image = assetImages.get(iconAsset.filename);
@@ -1638,10 +1804,10 @@ function drawIconDataText(element) {
       ctx.drawImage(image, startX, y - iconSize / 2, iconSize, iconSize);
     }
   } else if (legacyIcon) {
-    drawMetricIcon(legacyIcon, startX + iconSize / 2, y, iconSize, element.iconColor || element.color || "#fff");
+    drawMetricIcon(legacyIcon, startX + iconSize / 2, y, iconSize, elementColor(element, "iconColor", element.iconColor || element.color || "#fff"));
   }
 
-  ctx.fillStyle = element.color || "#fff";
+  ctx.fillStyle = elementColor(element);
   ctx.textAlign = "left";
   ctx.textBaseline = {
     top: "top",
@@ -1795,12 +1961,13 @@ function drawSelection(element) {
   if (!("x" in element) || !("y" in element)) {
     return;
   }
+  const point = elementPoint(element);
   ctx.save();
   ctx.strokeStyle = "#00d1b2";
   ctx.lineWidth = 1;
   ctx.setLineDash([5, 4]);
   ctx.beginPath();
-  ctx.arc(Number(element.x), Number(element.y), element.type === "hourNumerals" ? Number(element.radius || 160) : 13, 0, Math.PI * 2);
+  ctx.arc(point.x, point.y, element.type === "hourNumerals" ? Number(element.radius || 160) : 13, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 }
@@ -1815,7 +1982,7 @@ function renderParts() {
     const row = document.createElement("div");
     row.tabIndex = 0;
     row.role = "button";
-    row.className = `part-row${element.id === selectedId && element.locked !== true ? " selected" : ""}${element.locked === true ? " locked" : ""}`;
+    row.className = `part-row${element.id === selectedId && element.locked !== true ? " selected" : ""}${element.locked === true ? " locked" : ""}${!isPowerVisible(element) ? " power-hidden" : ""}`;
     const selectRow = () => {
       if (element.locked === true) {
         return;
@@ -1900,6 +2067,71 @@ function renderPosition() {
   }
   positionFieldsEl.append(positionNumberField("x", element));
   positionFieldsEl.append(positionNumberField("y", element));
+}
+
+function renderPower() {
+  const element = getSelected();
+  powerFieldsEl.innerHTML = "";
+  if (!element) {
+    powerFieldsEl.innerHTML = `<div class="empty-state">${t("noPart")}</div>`;
+    return;
+  }
+
+  if (element.type !== "background") {
+    const activeWrapper = document.createElement("label");
+    activeWrapper.className = "toggle-field";
+    const activeInput = document.createElement("input");
+    activeInput.type = "checkbox";
+    activeInput.checked = isElementActiveVisible(element);
+    const activeText = document.createElement("span");
+    activeText.textContent = t("showOnActive");
+    activeInput.addEventListener("change", () => {
+      if (!activeInput.checked && !isElementAodVisible(element)) {
+        setElementAodVisible(element, true);
+      }
+      setElementActiveVisible(element, activeInput.checked);
+      renderAll();
+    });
+    activeWrapper.append(activeInput, activeText);
+    powerFieldsEl.append(activeWrapper);
+
+    const aodWrapper = document.createElement("label");
+    aodWrapper.className = "toggle-field";
+    const aodInput = document.createElement("input");
+    aodInput.type = "checkbox";
+    aodInput.checked = isElementAodVisible(element);
+    const aodText = document.createElement("span");
+    aodText.textContent = t("showOnAod");
+    aodInput.addEventListener("change", () => {
+      if (!aodInput.checked && !isElementActiveVisible(element)) {
+        setElementActiveVisible(element, true);
+      }
+      setElementAodVisible(element, aodInput.checked);
+      renderAll();
+    });
+    aodWrapper.append(aodInput, aodText);
+    powerFieldsEl.append(aodWrapper);
+  }
+
+  if ("x" in element && "y" in element) {
+    const shiftWrapper = document.createElement("label");
+    shiftWrapper.className = "toggle-field";
+    const shiftInput = document.createElement("input");
+    shiftInput.type = "checkbox";
+    shiftInput.checked = element.aodNoShift !== true;
+    const shiftText = document.createElement("span");
+    shiftText.textContent = t("burnInShift");
+    shiftInput.addEventListener("change", () => {
+      if (shiftInput.checked) {
+        delete element.aodNoShift;
+      } else {
+        element.aodNoShift = true;
+      }
+      renderAll();
+    });
+    shiftWrapper.append(shiftInput, shiftText);
+    powerFieldsEl.append(shiftWrapper);
+  }
 }
 
 function renderRotation() {
@@ -2164,13 +2396,28 @@ function renderColors() {
     colorFieldsEl.innerHTML = `<div class="empty-state">${t("noPart")}</div>`;
     return;
   }
-  const colorKeys = Object.keys(element).filter((key) => key === "color" || key.endsWith("Color"));
+  const colorKeys = Object.keys(element).filter((key) => (key === "color" || key.endsWith("Color")) && !key.startsWith("aod"));
   if (colorKeys.length === 0) {
     colorFieldsEl.innerHTML = `<div class="empty-state">${t("noColor")}</div>`;
     return;
   }
+  const normalHeading = document.createElement("div");
+  normalHeading.className = "field-section-label";
+  normalHeading.textContent = t("normalColors");
+  colorFieldsEl.append(normalHeading);
   for (const key of colorKeys) {
     colorFieldsEl.append(colorField(key, element));
+  }
+  const aodHeading = document.createElement("div");
+  aodHeading.className = "field-section-label";
+  aodHeading.textContent = t("aodColors");
+  colorFieldsEl.append(aodHeading);
+  for (const key of colorKeys) {
+    const aodKey = aodColorFieldKey(key);
+    colorFieldsEl.append(colorField(aodKey, element, {
+      label: aodKey,
+      fallback: defaultAodColor(element, key, element[key] || "#ffffff")
+    }));
   }
 }
 
@@ -2211,7 +2458,7 @@ function renderPalette() {
       sample.textContent = enumDisplayValue(source, design.sample?.[source] ?? "--");
       const action = document.createElement("span");
       action.className = "palette-action";
-      action.textContent = added ? t("paletteAdded") : t("paletteAdd");
+      action.textContent = added ? t("paletteAdded") : (isAwakePreview() ? t("paletteAdd") : t("paletteAddAod"));
       item.append(name, sample, action);
       grid.append(item);
     }
@@ -2404,7 +2651,9 @@ function renderBasicPartPalette(query) {
     if (!paletteItemMatches(query, template.id, template.type)) {
       continue;
     }
-    const added = design.elements.some((element) => element.id === template.id);
+    const added = isAwakePreview()
+      ? design.elements.some((element) => element.id === template.id)
+      : design.elements.some((element) => (element.id === template.id || element.baseId === template.id) && isElementAodVisible(element));
     const item = document.createElement("button");
     item.type = "button";
     item.className = `palette-item${added ? " added" : ""}`;
@@ -2419,7 +2668,7 @@ function renderBasicPartPalette(query) {
     sample.textContent = template.type;
     const action = document.createElement("span");
     action.className = "palette-action";
-    action.textContent = added ? t("paletteAdded") : t("restorePart");
+    action.textContent = added ? t("paletteAdded") : (isAwakePreview() ? t("restorePart") : t("paletteAddAod"));
     item.append(name, sample, action);
     grid.append(item);
   }
@@ -2440,14 +2689,34 @@ function paletteItemMatches(query, name, detail) {
 }
 
 function usedSourceSet() {
+  const visibleInCurrentMode = isAwakePreview() ? isElementActiveVisible : isElementAodVisible;
   return new Set(design.elements
     .filter((element) => element.type === "dataText" || element.type === "iconDataText")
+    .filter(visibleInCurrentMode)
     .map((element) => element.source)
     .filter(Boolean));
 }
 
+function assignAodDefaults(element) {
+  if ("color" in element && element.type !== "background") {
+    element.aodColor = aodConfig().color || element.color;
+  }
+  if ("majorColor" in element) {
+    element.aodMajorColor = aodConfig().color || element.majorColor;
+  }
+  if ("minorColor" in element) {
+    element.aodMinorColor = aodConfig().color || element.minorColor;
+  }
+  if ("iconColor" in element) {
+    element.aodIconColor = aodConfig().color || element.iconColor;
+  }
+}
+
 function restoreBasicPart(id) {
-  if (design.elements.some((element) => element.id === id)) {
+  if (isAwakePreview() && design.elements.some((element) => element.id === id)) {
+    return;
+  }
+  if (!isAwakePreview() && design.elements.some((element) => (element.id === id || element.baseId === id) && isElementAodVisible(element))) {
     return;
   }
   const template = BASIC_PART_TEMPLATES.find((element) => element.id === id);
@@ -2455,6 +2724,18 @@ function restoreBasicPart(id) {
     return;
   }
   const restored = clonePart(template);
+  if (!isAwakePreview()) {
+    restored.id = uniquePartId(`aod-${template.id}`);
+    restored.baseId = template.id;
+    restored.zIndex = nextZIndex();
+    restored.aodOnly = true;
+    delete restored.activeOnly;
+    delete restored.awakeOnly;
+    delete restored.aodHidden;
+    delete restored.sleepHidden;
+    delete restored.sleepOnly;
+    assignAodDefaults(restored);
+  }
   design.elements.push(restored);
   viewerHiddenIds.delete(restored.id);
   selectedId = restored.id;
@@ -2467,7 +2748,7 @@ function clonePart(part) {
 }
 
 function addDataPart(source) {
-  const element = createDataPart(source);
+  const element = createDataPart(source, { aodOnly: !isAwakePreview() });
   design.elements.push(element);
   viewerHiddenIds.delete(element.id);
   selectedId = element.id;
@@ -2475,10 +2756,11 @@ function addDataPart(source) {
   setStatus(`${t("partAdded")}: ${source}`);
 }
 
-function createDataPart(source) {
+function createDataPart(source, options = {}) {
   const type = shouldUseIconDataText(source) ? "iconDataText" : "dataText";
+  const isAodOnly = options.aodOnly === true;
   const element = {
-    id: uniquePartId(`data-${source}`),
+    id: uniquePartId(`${isAodOnly ? "aod-" : ""}data-${source}`),
     type,
     visible: true,
     zIndex: nextZIndex(),
@@ -2493,6 +2775,11 @@ function createDataPart(source) {
     valign: "middle"
   };
 
+  if (isAodOnly) {
+    element.aodOnly = true;
+    element.aodColor = aodConfig().color || element.color;
+  }
+
   if (type === "iconDataText") {
     element.iconVisible = true;
     if (assignDefaultIconAsset(element, source)) {
@@ -2500,6 +2787,9 @@ function createDataPart(source) {
     } else {
       element.icon = iconForSource(source);
       element.iconColor = element.color;
+    }
+    if (isAodOnly) {
+      element.aodIconColor = element.aodColor;
     }
     if (WEATHER_CONDITION_SOURCES.has(source)) {
       element.valueVisible = false;
@@ -2746,20 +3036,24 @@ function stepForKey(key) {
   return key.endsWith("Deg") || key === "fontScale" ? "0.1" : "1";
 }
 
-function colorField(key, target) {
+function colorField(key, target, options = {}) {
   const wrapper = document.createElement("div");
   wrapper.className = "field";
   const label = document.createElement("label");
-  label.textContent = key;
+  label.textContent = options.label || key;
   const input = document.createElement("input");
   input.type = "color";
-  input.value = target[key];
+  input.value = target[key] || options.fallback || "#ffffff";
   input.addEventListener("input", () => {
     target[key] = input.value;
     renderCanvas();
   });
   wrapper.append(label, input);
   return wrapper;
+}
+
+function aodColorFieldKey(key) {
+  return key === "color" ? "aodColor" : `aod${key.slice(0, 1).toUpperCase()}${key.slice(1)}`;
 }
 
 function labelFor(element) {
@@ -2770,11 +3064,20 @@ function partMetaText(element) {
   if (element.locked === true) {
     return t("lockedPart");
   }
+  let screen = "";
+  if (isElementActiveVisible(element) && isElementAodVisible(element)) {
+    screen = t("bothScreens");
+  } else if (isElementAodVisible(element)) {
+    screen = t("aodOnly");
+  } else if (isElementActiveVisible(element)) {
+    screen = t("activeOnly");
+  }
+  let detail = element.source || "";
   if (element.type === "hourNumerals") {
     const mode = element.mode || "cardinal";
-    return mode === "custom" ? `${mode}: ${hourNumeralNumbers(element).join(",")}` : mode;
+    detail = mode === "custom" ? `${mode}: ${hourNumeralNumbers(element).join(",")}` : mode;
   }
-  return element.source || "";
+  return [screen, detail].filter(Boolean).join(" ");
 }
 
 function deletePart(id) {
@@ -2902,11 +3205,12 @@ function canvasPoint(event) {
 function hitElement(point) {
   const elements = [...sortedElements()].reverse();
   return elements.find((element) => {
-    if (!isViewerVisible(element) || element.locked === true || !("x" in element) || !("y" in element)) {
+    if (!isViewerVisible(element) || !isPowerVisible(element) || element.locked === true || !("x" in element) || !("y" in element)) {
       return false;
     }
-    const dx = Number(element.x) - point.x;
-    const dy = Number(element.y) - point.y;
+    const elementCenter = elementPoint(element);
+    const dx = elementCenter.x - point.x;
+    const dy = elementCenter.y - point.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
     if (element.type === "ring") {
       const radius = Number(element.radius || 0);
@@ -2995,6 +3299,7 @@ snapToggleEl.addEventListener("change", () => {
   }
   renderAll();
 });
+aodPreviewToggleEl?.addEventListener("change", renderAll);
 
 document.querySelectorAll(".tab-button").forEach((button) => {
   button.addEventListener("click", () => {

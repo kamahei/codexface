@@ -8,28 +8,64 @@ import Toybox.WatchUi;
 
 module FaceDesign {
 
-    function draw(dc as Dc, clockTime as System.ClockTime, data as Dictionary, isAwake as Boolean) as Void {
-        dc.setColor(0x05080C, 0x05080C);
+    function draw(dc as Dc, clockTime as System.ClockTime, data as Dictionary, isAwake as Boolean, burnInProtected as Boolean) as Void {
+        var aodOffsetX = isAwake ? 0 : burnInOffsetX(clockTime, burnInProtected, 10);
+        var aodOffsetY = isAwake ? 0 : burnInOffsetY(clockTime, burnInProtected, 10);
+        dc.setColor((isAwake ? 0x05080C : 0x000000), (isAwake ? 0x05080C : 0x000000));
         dc.clear();
-        drawTicks(dc, 227, 227, 60, 225, 5, 26, 13, 4, 2, 0xF4F7FB, 0x3D4A58, -90.0);
-        if (true) {
-            drawHand(dc, 227, 227, ((((clockTime.hour % 12) * 60) + clockTime.min) / 720.0) * Math.PI * 2, 92, 18, 16, 0xF4F7FB, 0);
+        if (isAwake) {
+            drawTicks(dc, (227 + aodOffsetX), (227 + aodOffsetY), 60, 225, 5, 26, 13, 4, 2, (isAwake ? 0xF4F7FB : 0x6F7C8C), (isAwake ? 0x3D4A58 : 0x6F7C8C), -90.0);
         }
-        if (true) {
-            drawHand(dc, 227, 227, ((clockTime.min + (clockTime.sec / 60.0)) / 60.0) * Math.PI * 2, 144, 24, 10, 0xCDD6E1, 0);
+        if (isAwake) {
+            drawHand(dc, (227 + aodOffsetX), (227 + aodOffsetY), ((((clockTime.hour % 12) * 60) + clockTime.min) / 720.0) * Math.PI * 2, 92, 18, 16, (isAwake ? 0xF4F7FB : 0x6F7C8C), 0);
         }
-        if (true && isAwake) {
-            drawHand(dc, 227, 227, (clockTime.sec / 60.0) * Math.PI * 2, 162, 32, 4, 0xFF5A5F, 0);
+        if (isAwake) {
+            drawHand(dc, (227 + aodOffsetX), (227 + aodOffsetY), ((clockTime.min + (clockTime.sec / 60.0)) / 60.0) * Math.PI * 2, 144, 24, 10, (isAwake ? 0xCDD6E1 : 0x6F7C8C), 0);
         }
-        dc.setColor(0xF4F7FB, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(10);
-        dc.drawCircle(227, 227, 10);
-        dc.setColor(0x05080C, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(4);
-        dc.drawCircle(227, 227, 4);
-        dc.setColor(0x9AA8B8, Graphics.COLOR_TRANSPARENT);
-        drawRotatedText(dc, 227, 151, Graphics.FONT_LARGE, "" + sourceValue(data, "time") + "", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER, 0.0);
+        if (isAwake) {
+            drawHand(dc, (227 + aodOffsetX), (227 + aodOffsetY), (clockTime.sec / 60.0) * Math.PI * 2, 162, 32, 4, (isAwake ? 0xFF5A5F : 0x6F7C8C), 0);
+        }
+        if (isAwake) {
+            dc.setColor((isAwake ? 0xF4F7FB : 0x6F7C8C), Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(10);
+            dc.drawCircle((227 + aodOffsetX), (227 + aodOffsetY), 10);
+        }
+        if (isAwake) {
+            dc.setColor((isAwake ? 0x05080C : 0x6F7C8C), Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(4);
+            dc.drawCircle((227 + aodOffsetX), (227 + aodOffsetY), 4);
+        }
+        dc.setColor((isAwake ? 0x9AA8B8 : 0x6F7C8C), Graphics.COLOR_TRANSPARENT);
+        drawRotatedText(dc, (227 + aodOffsetX), (151 + aodOffsetY), Graphics.FONT_LARGE, "" + sourceValue(data, "time") + "", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER, 0.0);
         dc.setPenWidth(1);
+    }
+
+    function burnInOffsetX(clockTime as System.ClockTime, burnInProtected as Boolean, amount as Number) as Number {
+        if (!burnInProtected || amount <= 0) { return 0; }
+        var index = clockTime.min % 9;
+        if (index == 0) { return -amount; }
+        if (index == 1) { return 0; }
+        if (index == 2) { return amount; }
+        if (index == 3) { return amount; }
+        if (index == 4) { return amount; }
+        if (index == 5) { return 0; }
+        if (index == 6) { return -amount; }
+        if (index == 7) { return -amount; }
+        return 0;
+    }
+
+    function burnInOffsetY(clockTime as System.ClockTime, burnInProtected as Boolean, amount as Number) as Number {
+        if (!burnInProtected || amount <= 0) { return 0; }
+        var index = clockTime.min % 9;
+        if (index == 0) { return -amount; }
+        if (index == 1) { return -amount; }
+        if (index == 2) { return -amount; }
+        if (index == 3) { return 0; }
+        if (index == 4) { return amount; }
+        if (index == 5) { return amount; }
+        if (index == 6) { return amount; }
+        if (index == 7) { return 0; }
+        return 0;
     }
 
     function sourceValue(data as Dictionary, source as String) as String {
