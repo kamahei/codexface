@@ -8,6 +8,8 @@ Codex Face は、tactix 8 / fēnix 8 などの現代的な Garmin デバイス�
 
 デバイス、ファームウェア、シミュレータ、権限、キャッシュ状態、ユーザー設定によって値が取得できない場合は `--` になります。
 
+enum 由来の source は描画前に正規化します。Garmin が数値 enum を返す場合でも、`dataText` は読みやすいラベルを表示し、天気 condition の `iconDataText` は raw 数値ではなく condition に応じた描画アイコンを使えます。
+
 公式リファレンス:
 
 - ActivityMonitor: https://developer.garmin.com/connect-iq/api-docs/Toybox/ActivityMonitor.html
@@ -83,6 +85,17 @@ fontScale
 phoneOperatingSystem
 ```
 
+enum 由来のフィールド:
+
+| Source | Garmin enum | Codex Face の表示 |
+| --- | --- | --- |
+| `distanceUnits`、`paceUnits`、`elevationUnits`、`weightUnits`、`heightUnits`、`temperatureUnits` | `System.UNIT_*` | `0` / `UNIT_METRIC` = `Metric`; `1` / `UNIT_STATUTE` = `Statute` |
+| `screenShape` | `System.SCREEN_SHAPE_*` | `1` = `Round`; `2` = `Semi-Round`; `3` = `Rectangle`; `4` = `Semi-Octagon` |
+| `inputButtons` | `System.BUTTON_INPUT_*` bitmask | bit flag を `Select Up Down Menu` のようなボタン名として表示します。完全な値は公式の `System.ButtonInputs` constants を参照してください。 |
+| `firstDayOfWeek` | `Gregorian.DAY_*` | `1` = `SUN`; `2` = `MON`; `3` = `TUE`; `4` = `WED`; `5` = `THU`; `6` = `FRI`; `7` = `SAT` |
+| `systemLanguage` | `System.LANGUAGE_*` | よく使う値は言語名として表示します。完全な一覧は公式の `System.Language` constants を参照してください。 |
+| `phoneOperatingSystem` | `System.PHONE_OS_*` | `0` = `Unknown`; `1` = `Android`; `2` = `iOS` |
+
 ## アクティビティとヘルス
 
 ```text
@@ -121,6 +134,8 @@ temperature
 
 `heartRate` は raw live sensor streaming ではなく、直近の heart-rate history を使います。`bodyBattery`、酸素飽和度、標高、気圧、温度は `SensorHistory` を使います。
 
+`moveBarLevel` は enum ではありませんが、Garmin では `ActivityMonitor.MOVE_BAR_LEVEL_MIN` (`0`) から `MOVE_BAR_LEVEL_MAX` (`5`) までの level として定義されています。
+
 ## ユーザープロファイル
 
 ```text
@@ -141,6 +156,8 @@ functionalThresholdPower
 ```
 
 プロファイル値はユーザー固有の値です。コミットするスクリーンショットやサンプル値には入れないでください。
+
+`gender` は `UserProfile.GENDER_*` enum から読み取り、raw enum 値ではなく `Female`、`Male`、`Unspecified` として表示します。
 
 ## 天気
 
@@ -192,6 +209,65 @@ weatherHourly0UvIndex
 ```
 
 `0` を `1`、`2`、`3` に置き換えると後続時間の値になります。
+
+天気 condition source（`weatherCondition`、`weatherDaily*Condition`、`weatherHourly*Condition`）は Garmin `Weather.CONDITION_*` の値です。Codex Face は下表の表示ラベルに変換します。天気 condition source を `iconDataText` で表示し、固定 bitmap icon が選ばれていない場合は、同じ condition 値から描画アイコンを選びます。
+
+| 値 | Garmin enum | 表示ラベル |
+| --- | --- | --- |
+| `0` | `CONDITION_CLEAR` | `Clear` |
+| `1` | `CONDITION_PARTLY_CLOUDY` | `Partly Cloudy` |
+| `2` | `CONDITION_MOSTLY_CLOUDY` | `Mostly Cloudy` |
+| `3` | `CONDITION_RAIN` | `Rain` |
+| `4` | `CONDITION_SNOW` | `Snow` |
+| `5` | `CONDITION_WINDY` | `Windy` |
+| `6` | `CONDITION_THUNDERSTORMS` | `Thunderstorms` |
+| `7` | `CONDITION_WINTRY_MIX` | `Wintry Mix` |
+| `8` | `CONDITION_FOG` | `Fog` |
+| `9` | `CONDITION_HAZY` | `Hazy` |
+| `10` | `CONDITION_HAIL` | `Hail` |
+| `11` | `CONDITION_SCATTERED_SHOWERS` | `Scattered Showers` |
+| `12` | `CONDITION_SCATTERED_THUNDERSTORMS` | `Scattered Storms` |
+| `13` | `CONDITION_UNKNOWN_PRECIPITATION` | `Precipitation` |
+| `14` | `CONDITION_LIGHT_RAIN` | `Light Rain` |
+| `15` | `CONDITION_HEAVY_RAIN` | `Heavy Rain` |
+| `16` | `CONDITION_LIGHT_SNOW` | `Light Snow` |
+| `17` | `CONDITION_HEAVY_SNOW` | `Heavy Snow` |
+| `18` | `CONDITION_LIGHT_RAIN_SNOW` | `Light Rain/Snow` |
+| `19` | `CONDITION_HEAVY_RAIN_SNOW` | `Heavy Rain/Snow` |
+| `20` | `CONDITION_CLOUDY` | `Cloudy` |
+| `21` | `CONDITION_RAIN_SNOW` | `Rain/Snow` |
+| `22` | `CONDITION_PARTLY_CLEAR` | `Partly Clear` |
+| `23` | `CONDITION_MOSTLY_CLEAR` | `Mostly Clear` |
+| `24` | `CONDITION_LIGHT_SHOWERS` | `Light Showers` |
+| `25` | `CONDITION_SHOWERS` | `Showers` |
+| `26` | `CONDITION_HEAVY_SHOWERS` | `Heavy Showers` |
+| `27` | `CONDITION_CHANCE_OF_SHOWERS` | `Chance Showers` |
+| `28` | `CONDITION_CHANCE_OF_THUNDERSTORMS` | `Chance Storms` |
+| `29` | `CONDITION_MIST` | `Mist` |
+| `30` | `CONDITION_DUST` | `Dust` |
+| `31` | `CONDITION_DRIZZLE` | `Drizzle` |
+| `32` | `CONDITION_TORNADO` | `Tornado` |
+| `33` | `CONDITION_SMOKE` | `Smoke` |
+| `34` | `CONDITION_ICE` | `Ice` |
+| `35` | `CONDITION_SAND` | `Sand` |
+| `36` | `CONDITION_SQUALL` | `Squall` |
+| `37` | `CONDITION_SANDSTORM` | `Sandstorm` |
+| `38` | `CONDITION_VOLCANIC_ASH` | `Volcanic Ash` |
+| `39` | `CONDITION_HAZE` | `Haze` |
+| `40` | `CONDITION_FAIR` | `Fair` |
+| `41` | `CONDITION_HURRICANE` | `Hurricane` |
+| `42` | `CONDITION_TROPICAL_STORM` | `Tropical Storm` |
+| `43` | `CONDITION_CHANCE_OF_SNOW` | `Chance Snow` |
+| `44` | `CONDITION_CHANCE_OF_RAIN_SNOW` | `Chance Rain/Snow` |
+| `45` | `CONDITION_CLOUDY_CHANCE_OF_RAIN` | `Cloudy, Chance Rain` |
+| `46` | `CONDITION_CLOUDY_CHANCE_OF_SNOW` | `Cloudy, Chance Snow` |
+| `47` | `CONDITION_CLOUDY_CHANCE_OF_RAIN_SNOW` | `Cloudy, Chance Rain/Snow` |
+| `48` | `CONDITION_FLURRIES` | `Flurries` |
+| `49` | `CONDITION_FREEZING_RAIN` | `Freezing Rain` |
+| `50` | `CONDITION_SLEET` | `Sleet` |
+| `51` | `CONDITION_ICE_SNOW` | `Ice/Snow` |
+| `52` | `CONDITION_THIN_CLOUDS` | `Thin Clouds` |
+| `53` | `CONDITION_UNKNOWN` | `Unknown` |
 
 観測地点名や位置は、位置情報に近く、現行 SDK で `observationLocationName` が deprecated のため公開していません。
 

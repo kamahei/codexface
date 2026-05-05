@@ -13,4 +13,13 @@
     <bitmap id="IconStepGoal" filename="icon_step_goal.svg" dithering="none" />
     <bitmap id="IconStress" filename="icon_stress.svg" dithering="none" />
     <bitmap id="IconWeather" filename="icon_weather.svg" dithering="none" />
+    <bitmap id="IconWeatherClear" filename="icon_weather_clear.svg" dithering="none" />
+    <bitmap id="IconWeatherPartlyCloudy" filename="icon_weather_partly_cloudy.svg" dithering="none" />
+    <bitmap id="IconWeatherCloudy" filename="icon_weather_cloudy.svg" dithering="none" />
+    <bitmap id="IconWeatherRain" filename="icon_weather_rain.svg" dithering="none" />
+    <bitmap id="IconWeatherSnow" filename="icon_weather_snow.svg" dithering="none" />
+    <bitmap id="IconWeatherStorm" filename="icon_weather_storm.svg" dithering="none" />
+    <bitmap id="IconWeatherFog" filename="icon_weather_fog.svg" dithering="none" />
+    <bitmap id="IconWeatherWind" filename="icon_weather_wind.svg" dithering="none" />
+    <bitmap id="IconWeatherUnknown" filename="icon_weather_unknown.svg" dithering="none" />
 </drawables>

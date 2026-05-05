@@ -10,10 +10,12 @@ const staticRoot = path.join(__dirname, "static");
 const projectRoot = path.join(repoRoot, "codex-face");
 const templateDesignPath = path.join(projectRoot, "design", "face-design.json");
 const templateGeneratedPath = path.join(projectRoot, "source", "FaceDesign.mc");
+const templateEnumMappingsPath = path.join(projectRoot, "design", "enum-mappings.json");
 const templateDrawablesRoot = path.join(projectRoot, "resources", "drawables");
 const localRoot = path.join(projectRoot, "local");
 const localDesignPath = path.join(localRoot, "design", "face-design.json");
 const localGeneratedPath = path.join(localRoot, "source", "FaceDesign.mc");
+const localEnumMappingsPath = path.join(localRoot, "design", "enum-mappings.json");
 const localSnapshotsRoot = path.join(localRoot, "snapshots");
 const localDrawablesRoot = path.join(localRoot, "resources", "drawables");
 const previewsRoot = path.join(projectRoot, "previews");
@@ -133,12 +135,16 @@ function listAssets() {
     .sort((a, b) => a.filename.localeCompare(b.filename));
 }
 
+function activeUsesLocalCustomization() {
+  return fs.existsSync(localDesignPath) || fs.existsSync(localEnumMappingsPath);
+}
+
 function activeDesignPath() {
   return fs.existsSync(localDesignPath) ? localDesignPath : templateDesignPath;
 }
 
 function activeGeneratedPath() {
-  return fs.existsSync(localDesignPath) ? localGeneratedPath : templateGeneratedPath;
+  return activeUsesLocalCustomization() ? localGeneratedPath : templateGeneratedPath;
 }
 
 function readActiveDesign() {
@@ -150,9 +156,73 @@ function writeLocalDesign(design) {
   fs.writeFileSync(localDesignPath, `${JSON.stringify(design, null, 2)}\n`, "utf8");
 }
 
+function activeEnumMappingsPath() {
+  return fs.existsSync(localEnumMappingsPath) ? localEnumMappingsPath : templateEnumMappingsPath;
+}
+
+function readActiveEnumMappings() {
+  return JSON.parse(fs.readFileSync(activeEnumMappingsPath(), "utf8"));
+}
+
+function writeLocalEnumMappings(enumMappings) {
+  fs.mkdirSync(path.dirname(localEnumMappingsPath), { recursive: true });
+  fs.writeFileSync(localEnumMappingsPath, `${JSON.stringify(enumMappings, null, 2)}\n`, "utf8");
+}
+
+function validateIdentifier(value, label) {
+  if (!/^[A-Za-z_]\w*$/.test(String(value || ""))) {
+    throw new Error(`${label} must be a valid identifier.`);
+  }
+}
+
+function validateEnumMappings(enumMappings) {
+  if (!enumMappings || typeof enumMappings !== "object" || Array.isArray(enumMappings)) {
+    throw new Error("Enum mappings must be an object.");
+  }
+  const iconResources = enumMappings.iconResources || {};
+  for (const [iconKey, resourceId] of Object.entries(iconResources)) {
+    validateIdentifier(iconKey, `icon resource key ${iconKey}`);
+    validateIdentifier(resourceId, `resource id for ${iconKey}`);
+  }
+  if (!Array.isArray(enumMappings.enums)) {
+    throw new Error("Enum mappings must include an enums array.");
+  }
+  for (const enumMap of enumMappings.enums) {
+    validateIdentifier(enumMap.id, "enum id");
+    validateIdentifier(enumMap.functionName, `functionName for ${enumMap.id}`);
+    if (enumMap.iconFunctionName) {
+      validateIdentifier(enumMap.iconFunctionName, `iconFunctionName for ${enumMap.id}`);
+    }
+    if (enumMap.resourceFunctionName) {
+      validateIdentifier(enumMap.resourceFunctionName, `resourceFunctionName for ${enumMap.id}`);
+    }
+    if (!Array.isArray(enumMap.sources) || enumMap.sources.length === 0) {
+      throw new Error(`${enumMap.id} must include sources.`);
+    }
+    if (!Array.isArray(enumMap.entries) || enumMap.entries.length === 0) {
+      throw new Error(`${enumMap.id} must include entries.`);
+    }
+    for (const entry of enumMap.entries) {
+      if (!Array.isArray(entry.values) || entry.values.length === 0) {
+        throw new Error(`${enumMap.id} has an entry without values.`);
+      }
+      if (typeof entry.label !== "string") {
+        throw new Error(`${enumMap.id} has an entry without a string label.`);
+      }
+      if (entry.icon && !iconResources[entry.icon] && !entry.resourceId) {
+        throw new Error(`${enumMap.id} uses unknown icon key: ${entry.icon}`);
+      }
+      if (entry.resourceId) {
+        validateIdentifier(entry.resourceId, `resourceId for ${enumMap.id}`);
+      }
+    }
+  }
+  return enumMappings;
+}
+
 function compileDesign(designFile = activeDesignPath(), outFile = activeGeneratedPath()) {
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
-  return spawnSync(process.execPath, [compilerPath, "--design", designFile, "--out", outFile], {
+  return spawnSync(process.execPath, [compilerPath, "--design", designFile, "--out", outFile, "--enum-mappings", activeEnumMappingsPath()], {
     cwd: repoRoot,
     encoding: "utf8"
   });
@@ -327,7 +397,7 @@ function codexLocalGuard(prompt) {
   return [
     "Codex Face browser runner guard:",
     `- Treat ${relativeRepoPath(localRoot)} as the only writable workspace.`,
-    `- Do not edit ${relativeRepoPath(templateDesignPath)}, ${relativeRepoPath(templateGeneratedPath)}, or ${relativeRepoPath(templateDrawablesRoot)}.`,
+    `- Do not edit ${relativeRepoPath(templateDesignPath)}, ${relativeRepoPath(templateGeneratedPath)}, ${relativeRepoPath(templateEnumMappingsPath)}, or ${relativeRepoPath(templateDrawablesRoot)}.`,
     "- Write custom design JSON to design/face-design.json in this local workspace.",
     "- Write generated Monkey C to source/FaceDesign.mc in this local workspace.",
     "- Put custom bitmap/vector assets under resources/drawables/ in this local workspace.",
@@ -597,6 +667,43 @@ function listSnapshots() {
 async function handleApi(req, res, url) {
   if (req.method === "GET" && url.pathname === "/api/design") {
     return send(res, 200, fs.readFileSync(activeDesignPath(), "utf8"));
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/enum-mappings") {
+    const mappingPath = activeEnumMappingsPath();
+    return sendJson(res, 200, {
+      ok: true,
+      enumMappings: readActiveEnumMappings(),
+      isLocal: isSamePath(mappingPath, localEnumMappingsPath),
+      path: relativeRepoPath(mappingPath),
+      localPath: relativeRepoPath(localEnumMappingsPath),
+      templatePath: relativeRepoPath(templateEnumMappingsPath)
+    });
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/enum-mappings") {
+    const raw = await readBody(req);
+    let parsed;
+    try {
+      parsed = raw ? JSON.parse(raw) : {};
+      validateEnumMappings(parsed.enumMappings);
+    } catch (error) {
+      return sendJson(res, 400, { ok: false, error: error.message });
+    }
+    writeLocalEnumMappings(parsed.enumMappings);
+    const compile = compileDesign();
+    if (compile.status !== 0) {
+      return sendJson(res, 500, {
+        ok: false,
+        error: compile.stderr || compile.stdout
+      });
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      output: compile.stdout.trim(),
+      path: relativeRepoPath(localEnumMappingsPath),
+      generatedPath: relativeRepoPath(activeGeneratedPath())
+    });
   }
 
   if (req.method === "POST" && url.pathname === "/api/watch/install") {

@@ -13,9 +13,11 @@ $OutputPath = Join-Path $ProjectRoot $Output
 $CompilerScript = Join-Path $RepoRoot "tools\design\compile-design.js"
 $TemplateDesignPath = Join-Path $ProjectRoot "design\face-design.json"
 $TemplateGeneratedPath = Join-Path $ProjectRoot "source\FaceDesign.mc"
+$TemplateEnumMappingsPath = Join-Path $ProjectRoot "design\enum-mappings.json"
 $LocalRoot = Join-Path $ProjectRoot "local"
 $LocalDesignPath = Join-Path $LocalRoot "design\face-design.json"
 $LocalGeneratedPath = Join-Path $LocalRoot "source\FaceDesign.mc"
+$LocalEnumMappingsPath = Join-Path $LocalRoot "design\enum-mappings.json"
 
 function Test-PathUnderRoot {
     param(
@@ -39,12 +41,14 @@ if (!$node) {
     throw "node was not found. Install Node.js or add node.exe to PATH."
 }
 
-$UseLocalDesign = (!$Template -and (Test-Path -LiteralPath $LocalDesignPath))
+$UseLocalDesign = (!$Template -and ((Test-Path -LiteralPath $LocalDesignPath) -or (Test-Path -LiteralPath $LocalEnumMappingsPath)))
 $JunglePath = Join-Path $ProjectRoot "monkey.jungle"
 
 if ($UseLocalDesign) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LocalGeneratedPath) | Out-Null
-    & $node.Source $CompilerScript --design $LocalDesignPath --out $LocalGeneratedPath
+    $SourceDesignPath = if (Test-Path -LiteralPath $LocalDesignPath) { $LocalDesignPath } else { $TemplateDesignPath }
+    $EnumMappingsPath = if (Test-Path -LiteralPath $LocalEnumMappingsPath) { $LocalEnumMappingsPath } else { $TemplateEnumMappingsPath }
+    & $node.Source $CompilerScript --design $SourceDesignPath --out $LocalGeneratedPath --enum-mappings $EnumMappingsPath
 
     $BuildRoot = Join-Path $LocalRoot "build"
     if (!(Test-PathUnderRoot -PathValue $BuildRoot -RootValue $LocalRoot)) {
@@ -79,10 +83,12 @@ if ($UseLocalDesign) {
     $JunglePath = Join-Path $BuildRoot "monkey.jungle"
     $JungleContent = "project.manifest = manifest.xml`nbase.sourcePath = source`nbase.resourcePath = resources`n"
     [System.IO.File]::WriteAllText($JunglePath, $JungleContent, [System.Text.UTF8Encoding]::new($false))
-    Write-Host "Using local design: $LocalDesignPath"
+    Write-Host "Using local design: $SourceDesignPath"
+    Write-Host "Using enum mappings: $EnumMappingsPath"
 } else {
-    & $node.Source $CompilerScript --design $TemplateDesignPath --out $TemplateGeneratedPath
+    & $node.Source $CompilerScript --design $TemplateDesignPath --out $TemplateGeneratedPath --enum-mappings $TemplateEnumMappingsPath
     Write-Host "Using template design: $TemplateDesignPath"
+    Write-Host "Using enum mappings: $TemplateEnumMappingsPath"
 }
 
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutputPath) | Out-Null

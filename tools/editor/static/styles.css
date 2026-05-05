@@ -186,7 +186,7 @@ h2 {
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 6px;
   padding: 10px;
   border-bottom: 1px solid #202a36;
@@ -195,6 +195,63 @@ h2 {
 
 .tab-button {
   padding: 0 6px;
+}
+
+.enum-editor {
+  display: grid;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.enum-group {
+  border: 1px solid #293545;
+  border-radius: 6px;
+  background: #151c25;
+  padding: 10px;
+}
+
+.enum-group h3 {
+  margin: 0 0 8px;
+  color: #eef3f8;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.enum-row {
+  display: grid;
+  grid-template-columns: minmax(78px, 0.8fr) minmax(100px, 1fr) minmax(120px, 1fr) 36px;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-top: 1px solid #243040;
+}
+
+.enum-row:first-of-type {
+  border-top: 0;
+}
+
+.enum-values {
+  min-width: 0;
+  overflow: hidden;
+  color: #93a1b2;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.enum-icon-preview {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #33404f;
+  border-radius: 6px;
+  background: #0f151d;
+}
+
+.enum-icon-preview img {
+  max-width: 22px;
+  max-height: 22px;
 }
 
 .tab-panel {

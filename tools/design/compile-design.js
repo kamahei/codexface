@@ -6,6 +6,10 @@ const path = require("path");
 const repoRoot = path.resolve(__dirname, "..", "..");
 const defaultDesignPath = path.join(repoRoot, "codex-face", "design", "face-design.json");
 const defaultOutputPath = path.join(repoRoot, "codex-face", "source", "FaceDesign.mc");
+const projectRoot = path.join(repoRoot, "codex-face");
+const localRoot = path.join(projectRoot, "local");
+const templateEnumMappingsPath = path.join(projectRoot, "design", "enum-mappings.json");
+const localEnumMappingsPath = path.join(localRoot, "design", "enum-mappings.json");
 
 const FONT_MAP = {
   xtiny: "Graphics.FONT_XTINY",
@@ -18,10 +22,70 @@ const FONT_MAP = {
   numberHot: "Graphics.FONT_NUMBER_HOT"
 };
 
+let enumMappings = normalizeEnumMappings({});
+let ENUM_VALUE_MAPS = enumMappings.enums;
+let ENUM_ICON_RESOURCES = enumMappings.iconResources || {};
+let WEATHER_CONDITION_SOURCES = sourcesForEnum("weatherCondition");
+
+function loadEnumMappings(filePath) {
+  const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  return normalizeEnumMappings(parsed);
+}
+
+function normalizeEnumMappings(parsed) {
+  const enums = Array.isArray(parsed.enums) ? parsed.enums : [];
+  return {
+    version: parsed.version || 1,
+    iconResources: parsed.iconResources || {},
+    enums: enums.map((map) => ({
+      ...map,
+      sources: Array.isArray(map.sources) ? map.sources : [],
+      values: Array.isArray(map.entries) ? map.entries : (Array.isArray(map.values) ? map.values : [])
+    }))
+  };
+}
+
+function useEnumMappings(filePath) {
+  enumMappings = loadEnumMappings(filePath);
+  ENUM_VALUE_MAPS = enumMappings.enums;
+  ENUM_ICON_RESOURCES = enumMappings.iconResources || {};
+  WEATHER_CONDITION_SOURCES = sourcesForEnum("weatherCondition");
+}
+
+function defaultEnumMappingsPathForDesign(designPath) {
+  const resolvedDesign = path.resolve(designPath);
+  if (isWithin(localRoot, resolvedDesign) && fs.existsSync(localEnumMappingsPath)) {
+    return localEnumMappingsPath;
+  }
+  return templateEnumMappingsPath;
+}
+
+function isWithin(root, target) {
+  const relative = path.relative(path.resolve(root), path.resolve(target));
+  return relative === "" || (!!relative && !relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
+function sourcesForEnum(enumId) {
+  return ENUM_VALUE_MAPS.find((map) => map.id === enumId)?.sources || [];
+}
+
+function enumMapHasIcons(map) {
+  return (map.values || []).some((entry) => entry.icon);
+}
+
+function enumMapForSource(source) {
+  return ENUM_VALUE_MAPS.find((map) => (map.sources || []).includes(source || "")) || null;
+}
+
+function enumMapHasIconsForSource(source) {
+  const map = enumMapForSource(source);
+  return map ? enumMapHasIcons(map) : false;
+}
 function parseArgs(argv) {
   const args = {
     design: defaultDesignPath,
-    out: defaultOutputPath
+    out: defaultOutputPath,
+    enumMappings: null
   };
 
   for (let i = 2; i < argv.length; i += 1) {
@@ -30,8 +94,10 @@ function parseArgs(argv) {
       args.design = path.resolve(argv[++i]);
     } else if (arg === "--out") {
       args.out = path.resolve(argv[++i]);
+    } else if (arg === "--enum-mappings") {
+      args.enumMappings = path.resolve(argv[++i]);
     } else if (arg === "--help" || arg === "-h") {
-      console.log("Usage: node tools/design/compile-design.js [--design path] [--out path]");
+      console.log("Usage: node tools/design/compile-design.js [--design path] [--out path] [--enum-mappings path]");
       process.exit(0);
     } else {
       throw new Error(`Unknown argument: ${arg}`);
@@ -111,8 +177,11 @@ function drawableResourceToMonkey(resourceId, name) {
   return `$.Rez.Drawables.${id}`;
 }
 
-function iconResourceToMonkey(element) {
+function iconResourceExpressionToMonkey(element) {
   if (element.iconVisible === false || !element.iconResourceId) {
+    if (element.iconVisible !== false && enumMapHasIconsForSource(element.source || "")) {
+      return `sourceIconResource(data, ${mcString(element.source || "steps")}, null)`;
+    }
     return "null";
   }
   return drawableResourceToMonkey(element.iconResourceId, `${element.id}.iconResourceId`);
@@ -123,6 +192,125 @@ function iconNameToMonkey(element) {
     return mcString("");
   }
   return mcString(element.icon || element.source || "steps");
+}
+
+function iconNameExpressionToMonkey(element) {
+  if (element.iconVisible === false || element.iconResourceId) {
+    return iconNameToMonkey(element);
+  }
+  if (!enumMapHasIconsForSource(element.source || "")) {
+    return iconNameToMonkey(element);
+  }
+  return `sourceIcon(data, ${mcString(element.source || "steps")}, ${iconNameToMonkey(element)})`;
+}
+
+function dataTextExpressionToMonkey(element, fallbackSource) {
+  if (element.valueVisible === false) {
+    return mcString("");
+  }
+  return `${mcString(element.prefix)} + sourceValue(data, ${mcString(element.source || fallbackSource)}) + ${mcString(element.suffix)}`;
+}
+
+function monkeySourceCheck(sources, variableName = "source") {
+  return sources.map((source) => `${variableName}.equals(${mcString(source)})`).join(" || ");
+}
+
+function monkeyValueCheck(values) {
+  return values.map((value) => `value.equals(${mcString(value)})`).join(" || ");
+}
+
+function monkeyEnumValueFunction(functionName, entries, returnKey = "label", fallback = "value") {
+  const body = entries
+    .map((entry) => `        if (${monkeyValueCheck(entry.values)}) { return ${mcString(entry[returnKey])}; }`)
+    .join("\n");
+  return `    function ${functionName}(value as String) as String {
+${body}
+        return ${fallback};
+    }`;
+}
+
+function monkeyEnumResourceFunction(map) {
+  const functionName = map.resourceFunctionName || `${map.functionName}Resource`;
+  const body = map.values
+    .map((entry) => {
+      const resourceId = entry.resourceId || ENUM_ICON_RESOURCES[entry.icon];
+      return resourceId ? `        if (${monkeyValueCheck(entry.values)}) { return ${drawableResourceToMonkey(resourceId, `${map.id}.${entry.icon}`)}; }` : "";
+    })
+    .filter(Boolean)
+    .join("\n");
+  return `    function ${functionName}(value as String) as ResourceId? {
+${body}
+        return null;
+    }`;
+}
+
+function monkeyEnumHelpers(sources) {
+  const sourceSet = new Set(sources);
+  const activeMaps = ENUM_VALUE_MAPS.filter((map) => map.sources.some((source) => sourceSet.has(source)));
+  if (activeMaps.length === 0) {
+    return "";
+  }
+
+  const enumValueBranches = activeMaps
+    .map((map) => `        if (${monkeySourceCheck(map.sources)}) { return ${map.functionName}(value); }`)
+    .join("\n");
+  const labelFunctions = activeMaps
+    .map((map) => monkeyEnumValueFunction(map.functionName, map.values))
+    .join("\n\n");
+  const iconMaps = activeMaps.filter(enumMapHasIcons);
+  const iconSourceBranches = iconMaps
+    .map((map) => `            if (${monkeySourceCheck(map.sources)}) {
+                var icon = ${map.iconFunctionName || `${map.functionName}Icon`}(value);
+                if (!icon.equals("")) {
+                    return icon;
+                }
+            }`)
+    .join("\n");
+  const resourceSourceBranches = iconMaps
+    .map((map) => `            if (${monkeySourceCheck(map.sources)}) {
+                var resource = ${map.resourceFunctionName || `${map.functionName}Resource`}(value);
+                if (resource != null) {
+                    return resource;
+                }
+            }`)
+    .join("\n");
+  const sourceIconFunction = iconMaps.length > 0 ? `
+    function sourceIcon(data as Dictionary, source as String, fallbackIcon as String) as String {
+        var value = data[source];
+        if (value != null) {
+            value = value.toString();
+${iconSourceBranches}
+        }
+        return fallbackIcon;
+    }
+
+    function sourceIconResource(data as Dictionary, source as String, fallbackResource as ResourceId?) as ResourceId? {
+        var value = data[source];
+        if (value != null) {
+            value = value.toString();
+${resourceSourceBranches}
+        }
+        return fallbackResource;
+    }
+` : "";
+  const iconFunctions = iconMaps
+    .map((map) => monkeyEnumValueFunction(map.iconFunctionName || `${map.functionName}Icon`, map.values, "icon", mcString("")))
+    .join("\n\n");
+  const iconResourceFunctions = iconMaps
+    .map((map) => monkeyEnumResourceFunction(map))
+    .join("\n\n");
+
+  return `    function enumValue(source as String, value as String) as String {
+        if (value.equals("--")) {
+            return value;
+        }
+${enumValueBranches}
+        return value;
+    }
+
+${labelFunctions}
+${sourceIconFunction}${iconFunctions ? `\n${iconFunctions}\n` : ""}${iconResourceFunctions ? `\n${iconResourceFunctions}\n` : ""}
+`;
 }
 
 function sortedElements(design) {
@@ -187,13 +375,13 @@ function lineForElement(element) {
   if (type === "dataText") {
     return [
       `        dc.setColor(${colorToMonkey(element.color)}, Graphics.COLOR_TRANSPARENT);`,
-      `        drawRotatedText(dc, ${num(element.x, `${element.id}.x`)}, ${num(element.y, `${element.id}.y`)}, ${fontToMonkey(element.font)}, ${mcString(element.prefix)} + sourceValue(data, ${mcString(element.source || "date")}) + ${mcString(element.suffix)}, ${justifyToMonkey(element)}, ${rotationToMonkey(element)});`
+      `        drawRotatedText(dc, ${num(element.x, `${element.id}.x`)}, ${num(element.y, `${element.id}.y`)}, ${fontToMonkey(element.font)}, ${dataTextExpressionToMonkey(element, "date")}, ${justifyToMonkey(element)}, ${rotationToMonkey(element)});`
     ];
   }
 
   if (type === "iconDataText") {
     return [
-      `        drawIconDataText(dc, ${num(element.x, `${element.id}.x`)}, ${num(element.y, `${element.id}.y`)}, ${fontToMonkey(element.font)}, ${iconResourceToMonkey(element)}, ${iconNameToMonkey(element)}, ${mcString(element.prefix)} + sourceValue(data, ${mcString(element.source || "steps")}) + ${mcString(element.suffix)}, ${colorToMonkey(element.color)}, ${colorToMonkey(element.iconColor || element.color)}, ${num(element.iconSize ?? 14, `${element.id}.iconSize`)}, ${num(element.gap ?? 5, `${element.id}.gap`)}, ${mcString(element.align || "center")}, ${rotationToMonkey(element)});`
+      `        drawIconDataText(dc, ${num(element.x, `${element.id}.x`)}, ${num(element.y, `${element.id}.y`)}, ${fontToMonkey(element.font)}, ${iconResourceExpressionToMonkey(element)}, ${iconNameExpressionToMonkey(element)}, ${dataTextExpressionToMonkey(element, "steps")}, ${colorToMonkey(element.color)}, ${colorToMonkey(element.iconColor || element.color)}, ${num(element.iconSize ?? 14, `${element.id}.iconSize`)}, ${num(element.gap ?? 5, `${element.id}.gap`)}, ${mcString(element.align || "center")}, ${rotationToMonkey(element)});`
     ];
   }
 
@@ -228,6 +416,8 @@ function generateMonkeyC(design, designSourceLabel = "codex-face/design/face-des
   const elements = sortedElements(design);
   const body = elements.flatMap(lineForElement).join("\n");
   const sources = usedSources(elements);
+  const enumHelpers = monkeyEnumHelpers(sources);
+  const sourceValueReturn = enumHelpers ? "enumValue(source, value.toString())" : "value.toString()";
   const sourceChecks = sources
     .map((source) => `        if (source.equals(${mcString(source)})) { return true; }`)
     .join("\n");
@@ -255,8 +445,10 @@ ${body}
         if (value == null) {
             return "--";
         }
-        return value.toString();
+        return ${sourceValueReturn};
     }
+
+${enumHelpers}
 
     function wantsSource(source as String) as Boolean {
 ${sourceBody}
@@ -301,7 +493,8 @@ ${sourceBody}
     function drawIconDataText(dc as Dc, x as Numeric, y as Numeric, font as FontType, iconResourceId as ResourceId?, icon as String, text as String, color as Number, iconColor as Number, iconSize as Number, gap as Number, align as String, rotationDeg as Float) as Void {
         var textWidth = dc.getTextWidthInPixels(text, font);
         var hasIcon = (iconResourceId != null) || !icon.equals("");
-        var totalWidth = hasIcon ? iconSize + gap + textWidth : textWidth;
+        var hasText = !text.equals("");
+        var totalWidth = hasIcon ? (hasText ? iconSize + gap + textWidth : iconSize) : textWidth;
         var startX = x;
 
         if (align.equals("center")) {
@@ -313,7 +506,7 @@ ${sourceBody}
         var angle = Math.toRadians(rotationDeg);
         var cos = Math.cos(angle);
         var sin = Math.sin(angle);
-        var textX = hasIcon ? startX + iconSize + gap : startX;
+        var textX = (hasIcon && hasText) ? startX + iconSize + gap : startX;
         var textPoint = rotatePoint(x, y, textX, y, cos, sin);
 
         if (hasIcon) {
@@ -325,8 +518,10 @@ ${sourceBody}
             }
         }
 
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        drawRotatedText(dc, textPoint[0], textPoint[1], font, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER, rotationDeg);
+        if (hasText) {
+            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+            drawRotatedText(dc, textPoint[0], textPoint[1], font, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER, rotationDeg);
+        }
     }
 
     function rotatePoint(cx as Numeric, cy as Numeric, x as Numeric, y as Numeric, cos as Float, sin as Float) as [Numeric, Numeric] {
@@ -381,11 +576,55 @@ ${sourceBody}
             dc.drawCircle(rightPoint[0], rightPoint[1], size / 5);
             drawRotatedLine(dc, cx, cy, cx - (size / 4), cy + (size / 4), cx, cy - (size / 3), cos, sin);
             drawRotatedLine(dc, cx, cy, cx + (size / 4), cy + (size / 4), cx, cy - (size / 3), cos, sin);
+        } else if (icon.equals("weatherClear")) {
+            var sunPoint = rotatePoint(cx, cy, cx, cy, cos, sin);
+            dc.drawCircle(sunPoint[0], sunPoint[1], size / 4);
+            drawRotatedLine(dc, cx, cy, cx, cy - (size / 2), cx, cy - (size / 3), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx, cy + (size / 3), cx, cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 2), cy, cx - (size / 3), cy, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx + (size / 3), cy, cx + (size / 2), cy, cos, sin);
+        } else if (icon.equals("weatherPartlyCloudy")) {
+            var sun = rotatePoint(cx, cy, cx - (size / 5), cy - (size / 5), cos, sin);
+            dc.drawCircle(sun[0], sun[1], size / 5);
+            drawWeatherCloud(dc, cx, cy, size, cos, sin);
+        } else if (icon.equals("weatherRain")) {
+            drawWeatherCloud(dc, cx, cy, size, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 6), cy + (size / 4), cx - (size / 4), cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx + (size / 6), cy + (size / 4), cx + (size / 12), cy + (size / 2), cos, sin);
+        } else if (icon.equals("weatherSnow")) {
+            drawWeatherCloud(dc, cx, cy, size, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 5), cy + (size / 3), cx - (size / 5), cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx + (size / 5), cy + (size / 3), cx + (size / 5), cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 4), cy + (size / 2), cx - (size / 6), cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx + (size / 6), cy + (size / 2), cx + (size / 4), cy + (size / 2), cos, sin);
+        } else if (icon.equals("weatherStorm")) {
+            drawWeatherCloud(dc, cx, cy, size, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx, cy + (size / 4), cx - (size / 8), cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 8), cy + (size / 2), cx + (size / 7), cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx + (size / 7), cy + (size / 2), cx, cy + (size * 3 / 4), cos, sin);
+        } else if (icon.equals("weatherFog")) {
+            drawWeatherCloud(dc, cx, cy, size, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 2), cy + (size / 3), cx + (size / 2), cy + (size / 3), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 3), cy + (size / 2), cx + (size / 3), cy + (size / 2), cos, sin);
+        } else if (icon.equals("weatherWind")) {
+            drawRotatedLine(dc, cx, cy, cx - (size / 2), cy - (size / 5), cx + (size / 3), cy - (size / 5), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 3), cy, cx + (size / 2), cy, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 2), cy + (size / 5), cx + (size / 4), cy + (size / 5), cos, sin);
+        } else if (icon.equals("weather") || icon.equals("weatherCloudy")) {
+            drawWeatherCloud(dc, cx, cy, size, cos, sin);
         } else {
             drawRotatedLine(dc, cx, cy, cx - (size / 4), cy + (size / 3), cx, cy - (size / 3), cos, sin);
             drawRotatedLine(dc, cx, cy, cx, cy - (size / 3), cx + (size / 4), cy + (size / 3), cos, sin);
             drawRotatedLine(dc, cx, cy, cx - (size / 3), cy + (size / 3), cx + (size / 3), cy + (size / 3), cos, sin);
         }
+    }
+
+    function drawWeatherCloud(dc as Dc, cx as Numeric, cy as Numeric, size as Number, cos as Float, sin as Float) as Void {
+        var left = rotatePoint(cx, cy, cx - (size / 5), cy + (size / 10), cos, sin);
+        var right = rotatePoint(cx, cy, cx + (size / 6), cy + (size / 12), cos, sin);
+        dc.drawCircle(left[0], left[1], size / 4);
+        dc.drawCircle(right[0], right[1], size / 5);
+        drawRotatedLine(dc, cx, cy, cx - (size / 2), cy + (size / 4), cx + (size / 2), cy + (size / 4), cos, sin);
     }
 
     function drawTicks(dc as Dc, cx as Number, cy as Number, count as Number, radiusOuter as Number, majorEvery as Number, majorLength as Number, minorLength as Number, majorWidth as Number, minorWidth as Number, majorColor as Number, minorColor as Number, startAngleDeg as Float) as Void {
@@ -474,12 +713,14 @@ ${sourceBody}
 
 function main() {
   const args = parseArgs(process.argv);
+  const enumMappingsFile = args.enumMappings || defaultEnumMappingsPathForDesign(args.design);
+  useEnumMappings(enumMappingsFile);
   const design = JSON.parse(fs.readFileSync(args.design, "utf8"));
   const designSourceLabel = path.relative(repoRoot, args.design) || args.design;
   const output = generateMonkeyC(design, designSourceLabel);
   fs.mkdirSync(path.dirname(args.out), { recursive: true });
   fs.writeFileSync(args.out, output, "utf8");
-  console.log(`Generated ${path.relative(repoRoot, args.out)} from ${path.relative(repoRoot, args.design)}`);
+  console.log(`Generated ${path.relative(repoRoot, args.out)} from ${path.relative(repoRoot, args.design)} using ${path.relative(repoRoot, enumMappingsFile)}`);
 }
 
 if (require.main === module) {

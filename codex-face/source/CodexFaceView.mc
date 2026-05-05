@@ -173,28 +173,28 @@ class CodexFaceView extends WatchUi.WatchFace {
         putBool(data, "tonesOn", settings.tonesOn);
         putBool(data, "phoneConnected", settings.phoneConnected);
         putBool(data, "is24Hour", settings.is24Hour);
-        put(data, "distanceUnits", settings.distanceUnits);
-        put(data, "paceUnits", settings.paceUnits);
-        put(data, "elevationUnits", settings.elevationUnits);
-        put(data, "weightUnits", settings.weightUnits);
-        put(data, "heightUnits", settings.heightUnits);
-        put(data, "temperatureUnits", settings.temperatureUnits);
+        put(data, "distanceUnits", unitSystemString(settings.distanceUnits));
+        put(data, "paceUnits", unitSystemString(settings.paceUnits));
+        put(data, "elevationUnits", unitSystemString(settings.elevationUnits));
+        put(data, "weightUnits", unitSystemString(settings.weightUnits));
+        put(data, "heightUnits", unitSystemString(settings.heightUnits));
+        put(data, "temperatureUnits", unitSystemString(settings.temperatureUnits));
         put(data, "alarmCount", settings.alarmCount);
         put(data, "notificationCount", settings.notificationCount);
         putBool(data, "activityTrackingOn", settings.activityTrackingOn);
         putBool(data, "doNotDisturb", settings.doNotDisturb);
-        put(data, "screenShape", settings.screenShape);
+        put(data, "screenShape", screenShapeString(settings.screenShape));
         put(data, "screenWidth", settings.screenWidth);
         put(data, "screenHeight", settings.screenHeight);
         putBool(data, "isTouchScreen", settings.isTouchScreen);
-        put(data, "inputButtons", settings.inputButtons);
+        put(data, "inputButtons", inputButtonsString(settings.inputButtons));
         put(data, "partNumber", settings.partNumber);
         put(data, "firmwareVersion", versionString(settings.firmwareVersion));
         put(data, "monkeyVersion", versionString(settings.monkeyVersion));
         putBool(data, "connectionAvailable", settings.connectionAvailable);
-        put(data, "firstDayOfWeek", settings.firstDayOfWeek);
+        put(data, "firstDayOfWeek", dayOfWeekString(settings.firstDayOfWeek));
         putBool(data, "requiresBurnInProtection", settings.requiresBurnInProtection);
-        put(data, "systemLanguage", settings.systemLanguage);
+        put(data, "systemLanguage", systemLanguageString(settings.systemLanguage));
 
         if (settings has :isGlanceModeEnabled) {
             putBool(data, "isGlanceModeEnabled", settings.isGlanceModeEnabled);
@@ -221,7 +221,7 @@ class CodexFaceView extends WatchUi.WatchFace {
         }
 
         if (settings has :phoneOperatingSystem) {
-            put(data, "phoneOperatingSystem", settings.phoneOperatingSystem);
+            put(data, "phoneOperatingSystem", phoneOperatingSystemString(settings.phoneOperatingSystem));
         } else {
             putMissing(data, "phoneOperatingSystem");
         }
@@ -373,7 +373,7 @@ class CodexFaceView extends WatchUi.WatchFace {
             put(data, "weatherCloudCover", (conditions has :cloudCover) ? conditions.cloudCover : null);
             putFixed(data, "weatherDewPoint", (conditions has :dewPoint) ? conditions.dewPoint : null, 1.0, "%.0f");
             putFixed(data, "weatherVisibility", (conditions has :visibility) ? conditions.visibility : null, 1000.0, "%.1f");
-            put(data, "weatherCondition", (conditions has :condition) ? conditions.condition : null);
+            put(data, "weatherCondition", (conditions has :condition) ? weatherConditionString(conditions.condition) : null);
             put(data, "weatherObservationTime", (conditions has :observationTime) ? momentValue(conditions.observationTime) : null);
         }
 
@@ -428,7 +428,7 @@ class CodexFaceView extends WatchUi.WatchFace {
         putFixed(data, prefix + "High", (forecast has :highTemperature) ? forecast.highTemperature : null, 1.0, "%.0f");
         putFixed(data, prefix + "Low", (forecast has :lowTemperature) ? forecast.lowTemperature : null, 1.0, "%.0f");
         put(data, prefix + "PrecipitationChance", (forecast has :precipitationChance) ? forecast.precipitationChance : null);
-        put(data, prefix + "Condition", (forecast has :condition) ? forecast.condition : null);
+        put(data, prefix + "Condition", (forecast has :condition) ? weatherConditionString(forecast.condition) : null);
     }
 
     private function putHourlyForecast(data as Dictionary, prefix as String, forecast) as Void {
@@ -439,7 +439,7 @@ class CodexFaceView extends WatchUi.WatchFace {
         put(data, prefix + "Time", (forecast has :forecastTime) ? momentValue(forecast.forecastTime) : null);
         putFixed(data, prefix + "Temperature", (forecast has :temperature) ? forecast.temperature : null, 1.0, "%.0f");
         put(data, prefix + "PrecipitationChance", (forecast has :precipitationChance) ? forecast.precipitationChance : null);
-        put(data, prefix + "Condition", (forecast has :condition) ? forecast.condition : null);
+        put(data, prefix + "Condition", (forecast has :condition) ? weatherConditionString(forecast.condition) : null);
         put(data, prefix + "Humidity", (forecast has :relativeHumidity) ? forecast.relativeHumidity : null);
         putFixed(data, prefix + "WindSpeed", (forecast has :windSpeed) ? forecast.windSpeed : null, 1.0, "%.1f");
         put(data, prefix + "WindBearing", (forecast has :windBearing) ? forecast.windBearing : null);
@@ -508,17 +508,342 @@ class CodexFaceView extends WatchUi.WatchFace {
         }
     }
 
+    private function unitSystemString(value) as String {
+        if (value == null) {
+            return "--";
+        }
+        var text = value.toString();
+        if (text.equals("0") || text.equals("UNIT_METRIC") || text.equals("METRIC")) {
+            return "Metric";
+        }
+        if (text.equals("1") || text.equals("UNIT_STATUTE") || text.equals("STATUTE")) {
+            return "Statute";
+        }
+        return text;
+    }
+
+    private function screenShapeString(value) as String {
+        if (value == null) {
+            return "--";
+        }
+        var text = value.toString();
+        if (text.equals("1") || text.equals("SCREEN_SHAPE_ROUND") || text.equals("ROUND")) {
+            return "Round";
+        }
+        if (text.equals("2") || text.equals("SCREEN_SHAPE_SEMI_ROUND") || text.equals("SEMI_ROUND")) {
+            return "Semi-Round";
+        }
+        if (text.equals("3") || text.equals("SCREEN_SHAPE_RECTANGLE") || text.equals("RECTANGLE")) {
+            return "Rectangle";
+        }
+        if (text.equals("4") || text.equals("SCREEN_SHAPE_SEMI_OCTAGON") || text.equals("SEMI_OCTAGON")) {
+            return "Semi-Octagon";
+        }
+        return text;
+    }
+
+    private function dayOfWeekString(value) as String {
+        if (value == null) {
+            return "--";
+        }
+        var text = value.toString();
+        if (text.equals("1") || text.equals("DAY_SUNDAY") || text.equals("SUNDAY")) {
+            return "SUN";
+        }
+        if (text.equals("2") || text.equals("DAY_MONDAY") || text.equals("MONDAY")) {
+            return "MON";
+        }
+        if (text.equals("3") || text.equals("DAY_TUESDAY") || text.equals("TUESDAY")) {
+            return "TUE";
+        }
+        if (text.equals("4") || text.equals("DAY_WEDNESDAY") || text.equals("WEDNESDAY")) {
+            return "WED";
+        }
+        if (text.equals("5") || text.equals("DAY_THURSDAY") || text.equals("THURSDAY")) {
+            return "THU";
+        }
+        if (text.equals("6") || text.equals("DAY_FRIDAY") || text.equals("FRIDAY")) {
+            return "FRI";
+        }
+        if (text.equals("7") || text.equals("DAY_SATURDAY") || text.equals("SATURDAY")) {
+            return "SAT";
+        }
+        return text;
+    }
+
+    private function phoneOperatingSystemString(value) as String {
+        if (value == null) {
+            return "--";
+        }
+        var text = value.toString();
+        if (text.equals("0") || text.equals("PHONE_OS_NOT_KNOWN") || text.equals("NOT_KNOWN")) {
+            return "Unknown";
+        }
+        if (text.equals("1") || text.equals("PHONE_OS_ANDROID") || text.equals("ANDROID")) {
+            return "Android";
+        }
+        if (text.equals("2") || text.equals("PHONE_OS_IOS") || text.equals("IOS")) {
+            return "iOS";
+        }
+        return text;
+    }
+
+    private function systemLanguageString(value) as String {
+        if (value == null) {
+            return "--";
+        }
+        var text = value.toString();
+        if (text.equals("8389355") || text.equals("LANGUAGE_ENG") || text.equals("ENG") || text.equals("EN")) {
+            return "English";
+        }
+        if (text.equals("8389373") || text.equals("LANGUAGE_JPN") || text.equals("JPN") || text.equals("JA")) {
+            return "Japanese";
+        }
+        if (text.equals("8389372") || text.equals("LANGUAGE_CHS") || text.equals("CHS")) {
+            return "Chinese Simplified";
+        }
+        if (text.equals("8389371") || text.equals("LANGUAGE_CHT") || text.equals("CHT")) {
+            return "Chinese Traditional";
+        }
+        if (text.equals("8389696") || text.equals("LANGUAGE_KOR") || text.equals("KOR")) {
+            return "Korean";
+        }
+        if (text.equals("8389357") || text.equals("LANGUAGE_FRE") || text.equals("FRE")) {
+            return "French";
+        }
+        if (text.equals("8389358") || text.equals("LANGUAGE_DEU") || text.equals("DEU")) {
+            return "German";
+        }
+        if (text.equals("8389369") || text.equals("LANGUAGE_SPA") || text.equals("SPA")) {
+            return "Spanish";
+        }
+        return text;
+    }
+
+    private function inputButtonsString(value) as String {
+        if (value == null) {
+            return "--";
+        }
+        var buttons = value.toNumber();
+        var result = "";
+        result = appendInputButton(result, buttons, 0x00000001, "Select");
+        result = appendInputButton(result, buttons, 0x00000002, "Up");
+        result = appendInputButton(result, buttons, 0x00000004, "Down");
+        result = appendInputButton(result, buttons, 0x00000008, "Menu");
+        result = appendInputButton(result, buttons, 0x00000010, "Clock");
+        result = appendInputButton(result, buttons, 0x00000020, "DownLeft");
+        result = appendInputButton(result, buttons, 0x00000040, "DownRight");
+        result = appendInputButton(result, buttons, 0x00000080, "Esc");
+        result = appendInputButton(result, buttons, 0x00000100, "Find");
+        result = appendInputButton(result, buttons, 0x00000200, "Lap");
+        result = appendInputButton(result, buttons, 0x00000400, "Left");
+        result = appendInputButton(result, buttons, 0x00000800, "Light");
+        result = appendInputButton(result, buttons, 0x00001000, "Mode");
+        result = appendInputButton(result, buttons, 0x00002000, "Page");
+        result = appendInputButton(result, buttons, 0x00004000, "Power");
+        result = appendInputButton(result, buttons, 0x00008000, "Reset");
+        result = appendInputButton(result, buttons, 0x00010000, "Right");
+        result = appendInputButton(result, buttons, 0x00020000, "Sport");
+        result = appendInputButton(result, buttons, 0x00040000, "Start");
+        result = appendInputButton(result, buttons, 0x00080000, "UpLeft");
+        result = appendInputButton(result, buttons, 0x00100000, "UpRight");
+        result = appendInputButton(result, buttons, 0x00200000, "ZoomIn");
+        result = appendInputButton(result, buttons, 0x00400000, "ZoomOut");
+        return result.equals("") ? "--" : result;
+    }
+
+    private function appendInputButton(result as String, buttons as Number, flag as Number, label as String) as String {
+        if ((buttons & flag) == 0) {
+            return result;
+        }
+        return result.equals("") ? label : result + " " + label;
+    }
+
     private function genderString(value) as String {
         if (value == null) {
             return "--";
         }
-        if (value == UserProfile.GENDER_MALE) {
-            return "M";
+        var text = value.toString();
+        if (text.equals("0") || text.equals("GENDER_FEMALE") || text.equals("FEMALE") || text.equals("F")) {
+            return "Female";
         }
-        if (value == UserProfile.GENDER_FEMALE) {
-            return "F";
+        if (text.equals("1") || text.equals("GENDER_MALE") || text.equals("MALE") || text.equals("M")) {
+            return "Male";
         }
-        return "--";
+        if (text.equals("2") || text.equals("GENDER_UNSPECIFIED") || text.equals("UNSPECIFIED")) {
+            return "Unspecified";
+        }
+        return text;
+    }
+
+    private function weatherConditionString(value) as String {
+        if (value == null) {
+            return "--";
+        }
+        var text = value.toString();
+        if (text.equals("0") || text.equals("CONDITION_CLEAR") || text.equals("CLEAR")) {
+            return "Clear";
+        }
+        if (text.equals("1") || text.equals("CONDITION_PARTLY_CLOUDY") || text.equals("PARTLY_CLOUDY")) {
+            return "Partly Cloudy";
+        }
+        if (text.equals("2") || text.equals("CONDITION_MOSTLY_CLOUDY") || text.equals("MOSTLY_CLOUDY")) {
+            return "Mostly Cloudy";
+        }
+        if (text.equals("3") || text.equals("CONDITION_RAIN") || text.equals("RAIN")) {
+            return "Rain";
+        }
+        if (text.equals("4") || text.equals("CONDITION_SNOW") || text.equals("SNOW")) {
+            return "Snow";
+        }
+        if (text.equals("5") || text.equals("CONDITION_WINDY") || text.equals("WINDY")) {
+            return "Windy";
+        }
+        if (text.equals("6") || text.equals("CONDITION_THUNDERSTORMS") || text.equals("THUNDERSTORMS")) {
+            return "Thunderstorms";
+        }
+        if (text.equals("7") || text.equals("CONDITION_WINTRY_MIX") || text.equals("WINTRY_MIX")) {
+            return "Wintry Mix";
+        }
+        if (text.equals("8") || text.equals("CONDITION_FOG") || text.equals("FOG")) {
+            return "Fog";
+        }
+        if (text.equals("9") || text.equals("CONDITION_HAZY") || text.equals("HAZY")) {
+            return "Hazy";
+        }
+        if (text.equals("10") || text.equals("CONDITION_HAIL") || text.equals("HAIL")) {
+            return "Hail";
+        }
+        if (text.equals("11") || text.equals("CONDITION_SCATTERED_SHOWERS") || text.equals("SCATTERED_SHOWERS")) {
+            return "Scattered Showers";
+        }
+        if (text.equals("12") || text.equals("CONDITION_SCATTERED_THUNDERSTORMS") || text.equals("SCATTERED_THUNDERSTORMS")) {
+            return "Scattered Storms";
+        }
+        if (text.equals("13") || text.equals("CONDITION_UNKNOWN_PRECIPITATION") || text.equals("UNKNOWN_PRECIPITATION")) {
+            return "Precipitation";
+        }
+        if (text.equals("14") || text.equals("CONDITION_LIGHT_RAIN") || text.equals("LIGHT_RAIN")) {
+            return "Light Rain";
+        }
+        if (text.equals("15") || text.equals("CONDITION_HEAVY_RAIN") || text.equals("HEAVY_RAIN")) {
+            return "Heavy Rain";
+        }
+        if (text.equals("16") || text.equals("CONDITION_LIGHT_SNOW") || text.equals("LIGHT_SNOW")) {
+            return "Light Snow";
+        }
+        if (text.equals("17") || text.equals("CONDITION_HEAVY_SNOW") || text.equals("HEAVY_SNOW")) {
+            return "Heavy Snow";
+        }
+        if (text.equals("18") || text.equals("CONDITION_LIGHT_RAIN_SNOW") || text.equals("LIGHT_RAIN_SNOW")) {
+            return "Light Rain/Snow";
+        }
+        if (text.equals("19") || text.equals("CONDITION_HEAVY_RAIN_SNOW") || text.equals("HEAVY_RAIN_SNOW")) {
+            return "Heavy Rain/Snow";
+        }
+        if (text.equals("20") || text.equals("CONDITION_CLOUDY") || text.equals("CLOUDY")) {
+            return "Cloudy";
+        }
+        if (text.equals("21") || text.equals("CONDITION_RAIN_SNOW") || text.equals("RAIN_SNOW")) {
+            return "Rain/Snow";
+        }
+        if (text.equals("22") || text.equals("CONDITION_PARTLY_CLEAR") || text.equals("PARTLY_CLEAR")) {
+            return "Partly Clear";
+        }
+        if (text.equals("23") || text.equals("CONDITION_MOSTLY_CLEAR") || text.equals("MOSTLY_CLEAR")) {
+            return "Mostly Clear";
+        }
+        if (text.equals("24") || text.equals("CONDITION_LIGHT_SHOWERS") || text.equals("LIGHT_SHOWERS")) {
+            return "Light Showers";
+        }
+        if (text.equals("25") || text.equals("CONDITION_SHOWERS") || text.equals("SHOWERS")) {
+            return "Showers";
+        }
+        if (text.equals("26") || text.equals("CONDITION_HEAVY_SHOWERS") || text.equals("HEAVY_SHOWERS")) {
+            return "Heavy Showers";
+        }
+        if (text.equals("27") || text.equals("CONDITION_CHANCE_OF_SHOWERS") || text.equals("CHANCE_OF_SHOWERS")) {
+            return "Chance Showers";
+        }
+        if (text.equals("28") || text.equals("CONDITION_CHANCE_OF_THUNDERSTORMS") || text.equals("CHANCE_OF_THUNDERSTORMS")) {
+            return "Chance Storms";
+        }
+        if (text.equals("29") || text.equals("CONDITION_MIST") || text.equals("MIST")) {
+            return "Mist";
+        }
+        if (text.equals("30") || text.equals("CONDITION_DUST") || text.equals("DUST")) {
+            return "Dust";
+        }
+        if (text.equals("31") || text.equals("CONDITION_DRIZZLE") || text.equals("DRIZZLE")) {
+            return "Drizzle";
+        }
+        if (text.equals("32") || text.equals("CONDITION_TORNADO") || text.equals("TORNADO")) {
+            return "Tornado";
+        }
+        if (text.equals("33") || text.equals("CONDITION_SMOKE") || text.equals("SMOKE")) {
+            return "Smoke";
+        }
+        if (text.equals("34") || text.equals("CONDITION_ICE") || text.equals("ICE")) {
+            return "Ice";
+        }
+        if (text.equals("35") || text.equals("CONDITION_SAND") || text.equals("SAND")) {
+            return "Sand";
+        }
+        if (text.equals("36") || text.equals("CONDITION_SQUALL") || text.equals("SQUALL")) {
+            return "Squall";
+        }
+        if (text.equals("37") || text.equals("CONDITION_SANDSTORM") || text.equals("SANDSTORM")) {
+            return "Sandstorm";
+        }
+        if (text.equals("38") || text.equals("CONDITION_VOLCANIC_ASH") || text.equals("VOLCANIC_ASH")) {
+            return "Volcanic Ash";
+        }
+        if (text.equals("39") || text.equals("CONDITION_HAZE") || text.equals("HAZE")) {
+            return "Haze";
+        }
+        if (text.equals("40") || text.equals("CONDITION_FAIR") || text.equals("FAIR")) {
+            return "Fair";
+        }
+        if (text.equals("41") || text.equals("CONDITION_HURRICANE") || text.equals("HURRICANE")) {
+            return "Hurricane";
+        }
+        if (text.equals("42") || text.equals("CONDITION_TROPICAL_STORM") || text.equals("TROPICAL_STORM")) {
+            return "Tropical Storm";
+        }
+        if (text.equals("43") || text.equals("CONDITION_CHANCE_OF_SNOW") || text.equals("CHANCE_OF_SNOW")) {
+            return "Chance Snow";
+        }
+        if (text.equals("44") || text.equals("CONDITION_CHANCE_OF_RAIN_SNOW") || text.equals("CHANCE_OF_RAIN_SNOW")) {
+            return "Chance Rain/Snow";
+        }
+        if (text.equals("45") || text.equals("CONDITION_CLOUDY_CHANCE_OF_RAIN") || text.equals("CLOUDY_CHANCE_OF_RAIN")) {
+            return "Cloudy, Chance Rain";
+        }
+        if (text.equals("46") || text.equals("CONDITION_CLOUDY_CHANCE_OF_SNOW") || text.equals("CLOUDY_CHANCE_OF_SNOW")) {
+            return "Cloudy, Chance Snow";
+        }
+        if (text.equals("47") || text.equals("CONDITION_CLOUDY_CHANCE_OF_RAIN_SNOW") || text.equals("CLOUDY_CHANCE_OF_RAIN_SNOW")) {
+            return "Cloudy, Chance Rain/Snow";
+        }
+        if (text.equals("48") || text.equals("CONDITION_FLURRIES") || text.equals("FLURRIES")) {
+            return "Flurries";
+        }
+        if (text.equals("49") || text.equals("CONDITION_FREEZING_RAIN") || text.equals("FREEZING_RAIN")) {
+            return "Freezing Rain";
+        }
+        if (text.equals("50") || text.equals("CONDITION_SLEET") || text.equals("SLEET")) {
+            return "Sleet";
+        }
+        if (text.equals("51") || text.equals("CONDITION_ICE_SNOW") || text.equals("ICE_SNOW")) {
+            return "Ice/Snow";
+        }
+        if (text.equals("52") || text.equals("CONDITION_THIN_CLOUDS") || text.equals("THIN_CLOUDS")) {
+            return "Thin Clouds";
+        }
+        if (text.equals("53") || text.equals("CONDITION_UNKNOWN") || text.equals("UNKNOWN")) {
+            return "Unknown";
+        }
+        return text;
     }
 
     private function monthNameEn(month as Number) as String {

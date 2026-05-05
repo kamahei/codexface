@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "iconResources": {
+    "weatherClear": "IconWeatherClear",
+    "weatherPartlyCloudy": "IconWeatherPartlyCloudy",
+    "weatherCloudy": "IconWeatherCloudy",
+    "weatherRain": "IconWeatherRain",
+    "weatherSnow": "IconWeatherSnow",
+    "weatherStorm": "IconWeatherStorm",
+    "weatherFog": "IconWeatherFog",
+    "weatherWind": "IconWeatherWind",
+    "weather": "IconWeatherUnknown"
+  },
+  "enums": [
+    {
+      "id": "unitSystem",
+      "functionName": "unitSystemLabel",
+      "sources": ["distanceUnits", "paceUnits", "elevationUnits", "weightUnits", "heightUnits", "temperatureUnits"],
+      "entries": [
+        { "values": ["0", "UNIT_METRIC", "METRIC", "Metric"], "label": "Metric" },
+        { "values": ["1", "UNIT_STATUTE", "STATUTE", "Statute"], "label": "Statute" }
+      ]
+    },
+    {
+      "id": "screenShape",
+      "functionName": "screenShapeLabel",
+      "sources": ["screenShape"],
+      "entries": [
+        { "values": ["1", "SCREEN_SHAPE_ROUND", "ROUND", "Round"], "label": "Round" },
+        { "values": ["2", "SCREEN_SHAPE_SEMI_ROUND", "SEMI_ROUND", "Semi-Round"], "label": "Semi-Round" },
+        { "values": ["3", "SCREEN_SHAPE_RECTANGLE", "RECTANGLE", "Rectangle"], "label": "Rectangle" },
+        { "values": ["4", "SCREEN_SHAPE_SEMI_OCTAGON", "SEMI_OCTAGON", "Semi-Octagon"], "label": "Semi-Octagon" }
+      ]
+    },
+    {
+      "id": "dayOfWeek",
+      "functionName": "dayOfWeekLabel",
+      "sources": ["firstDayOfWeek"],
+      "entries": [
+        { "values": ["1", "DAY_SUNDAY", "SUNDAY", "SUN", "Sunday"], "label": "SUN" },
+        { "values": ["2", "DAY_MONDAY", "MONDAY", "MON", "Monday"], "label": "MON" },
+        { "values": ["3", "DAY_TUESDAY", "TUESDAY", "TUE", "Tuesday"], "label": "TUE" },
+        { "values": ["4", "DAY_WEDNESDAY", "WEDNESDAY", "WED", "Wednesday"], "label": "WED" },
+        { "values": ["5", "DAY_THURSDAY", "THURSDAY", "THU", "Thursday"], "label": "THU" },
+        { "values": ["6", "DAY_FRIDAY", "FRIDAY", "FRI", "Friday"], "label": "FRI" },
+        { "values": ["7", "DAY_SATURDAY", "SATURDAY", "SAT", "Saturday"], "label": "SAT" }
+      ]
+    },
+    {
+      "id": "phoneOperatingSystem",
+      "functionName": "phoneOperatingSystemLabel",
+      "sources": ["phoneOperatingSystem"],
+      "entries": [
+        { "values": ["0", "PHONE_OS_NOT_KNOWN", "NOT_KNOWN", "Unknown"], "label": "Unknown" },
+        { "values": ["1", "PHONE_OS_ANDROID", "ANDROID", "Android"], "label": "Android" },
+        { "values": ["2", "PHONE_OS_IOS", "IOS", "iOS"], "label": "iOS" }
+      ]
+    },
+    {
+      "id": "gender",
+      "functionName": "genderLabel",
+      "sources": ["gender"],
+      "entries": [
+        { "values": ["0", "GENDER_FEMALE", "FEMALE", "F", "Female"], "label": "Female" },
+        { "values": ["1", "GENDER_MALE", "MALE", "M", "Male"], "label": "Male" },
+        { "values": ["2", "GENDER_UNSPECIFIED", "UNSPECIFIED", "Unspecified"], "label": "Unspecified" }
+      ]
+    },
+    {
+      "id": "systemLanguage",
+      "functionName": "systemLanguageLabel",
+      "sources": ["systemLanguage"],
+      "entries": [
+        { "values": ["8389355", "LANGUAGE_ENG", "ENG", "EN", "English"], "label": "English" },
+        { "values": ["8389373", "LANGUAGE_JPN", "JPN", "JA", "Japanese"], "label": "Japanese" },
+        { "values": ["8389372", "LANGUAGE_CHS", "CHS", "Chinese Simplified"], "label": "Chinese Simplified" },
+        { "values": ["8389371", "LANGUAGE_CHT", "CHT", "Chinese Traditional"], "label": "Chinese Traditional" },
+        { "values": ["8389696", "LANGUAGE_KOR", "KOR", "Korean"], "label": "Korean" },
+        { "values": ["8389357", "LANGUAGE_FRE", "FRE", "French"], "label": "French" },
+        { "values": ["8389358", "LANGUAGE_DEU", "DEU", "German"], "label": "German" },
+        { "values": ["8389369", "LANGUAGE_SPA", "SPA", "Spanish"], "label": "Spanish" }
+      ]
+    },
+    {
+      "id": "weatherCondition",
+      "functionName": "weatherConditionLabel",
+      "iconFunctionName": "weatherConditionIcon",
+      "resourceFunctionName": "weatherConditionResource",
+      "sources": [
+        "weatherCondition",
+        "weatherDaily0Condition",
+        "weatherDaily1Condition",
+        "weatherDaily2Condition",
+        "weatherDaily3Condition",
+        "weatherHourly0Condition",
+        "weatherHourly1Condition",
+        "weatherHourly2Condition",
+        "weatherHourly3Condition"
+      ],
+      "entries": [
+        { "values": ["0", "CONDITION_CLEAR", "CLEAR", "Clear"], "label": "Clear", "icon": "weatherClear" },
+        { "values": ["1", "CONDITION_PARTLY_CLOUDY", "PARTLY_CLOUDY", "Partly Cloudy"], "label": "Partly Cloudy", "icon": "weatherPartlyCloudy" },
+        { "values": ["2", "CONDITION_MOSTLY_CLOUDY", "MOSTLY_CLOUDY", "Mostly Cloudy"], "label": "Mostly Cloudy", "icon": "weatherCloudy" },
+        { "values": ["3", "CONDITION_RAIN", "RAIN", "Rain"], "label": "Rain", "icon": "weatherRain" },
+        { "values": ["4", "CONDITION_SNOW", "SNOW", "Snow"], "label": "Snow", "icon": "weatherSnow" },
+        { "values": ["5", "CONDITION_WINDY", "WINDY", "Windy"], "label": "Windy", "icon": "weatherWind" },
+        { "values": ["6", "CONDITION_THUNDERSTORMS", "THUNDERSTORMS", "Thunderstorms"], "label": "Thunderstorms", "icon": "weatherStorm" },
+        { "values": ["7", "CONDITION_WINTRY_MIX", "WINTRY_MIX", "Wintry Mix"], "label": "Wintry Mix", "icon": "weatherSnow" },
+        { "values": ["8", "CONDITION_FOG", "FOG", "Fog"], "label": "Fog", "icon": "weatherFog" },
+        { "values": ["9", "CONDITION_HAZY", "HAZY", "Hazy"], "label": "Hazy", "icon": "weatherFog" },
+        { "values": ["10", "CONDITION_HAIL", "HAIL", "Hail"], "label": "Hail", "icon": "weatherSnow" },
+        { "values": ["11", "CONDITION_SCATTERED_SHOWERS", "SCATTERED_SHOWERS", "Scattered Showers"], "label": "Scattered Showers", "icon": "weatherRain" },
+        { "values": ["12", "CONDITION_SCATTERED_THUNDERSTORMS", "SCATTERED_THUNDERSTORMS", "Scattered Storms"], "label": "Scattered Storms", "icon": "weatherStorm" },
+        { "values": ["13", "CONDITION_UNKNOWN_PRECIPITATION", "UNKNOWN_PRECIPITATION", "Precipitation"], "label": "Precipitation", "icon": "weatherRain" },
+        { "values": ["14", "CONDITION_LIGHT_RAIN", "LIGHT_RAIN", "Light Rain"], "label": "Light Rain", "icon": "weatherRain" },
+        { "values": ["15", "CONDITION_HEAVY_RAIN", "HEAVY_RAIN", "Heavy Rain"], "label": "Heavy Rain", "icon": "weatherRain" },
+        { "values": ["16", "CONDITION_LIGHT_SNOW", "LIGHT_SNOW", "Light Snow"], "label": "Light Snow", "icon": "weatherSnow" },
+        { "values": ["17", "CONDITION_HEAVY_SNOW", "HEAVY_SNOW", "Heavy Snow"], "label": "Heavy Snow", "icon": "weatherSnow" },
+        { "values": ["18", "CONDITION_LIGHT_RAIN_SNOW", "LIGHT_RAIN_SNOW", "Light Rain/Snow"], "label": "Light Rain/Snow", "icon": "weatherSnow" },
+        { "values": ["19", "CONDITION_HEAVY_RAIN_SNOW", "HEAVY_RAIN_SNOW", "Heavy Rain/Snow"], "label": "Heavy Rain/Snow", "icon": "weatherSnow" },
+        { "values": ["20", "CONDITION_CLOUDY", "CLOUDY", "Cloudy"], "label": "Cloudy", "icon": "weatherCloudy" },
+        { "values": ["21", "CONDITION_RAIN_SNOW", "RAIN_SNOW", "Rain/Snow"], "label": "Rain/Snow", "icon": "weatherSnow" },
+        { "values": ["22", "CONDITION_PARTLY_CLEAR", "PARTLY_CLEAR", "Partly Clear"], "label": "Partly Clear", "icon": "weatherPartlyCloudy" },
+        { "values": ["23", "CONDITION_MOSTLY_CLEAR", "MOSTLY_CLEAR", "Mostly Clear"], "label": "Mostly Clear", "icon": "weatherClear" },
+        { "values": ["24", "CONDITION_LIGHT_SHOWERS", "LIGHT_SHOWERS", "Light Showers"], "label": "Light Showers", "icon": "weatherRain" },
+        { "values": ["25", "CONDITION_SHOWERS", "SHOWERS", "Showers"], "label": "Showers", "icon": "weatherRain" },
+        { "values": ["26", "CONDITION_HEAVY_SHOWERS", "HEAVY_SHOWERS", "Heavy Showers"], "label": "Heavy Showers", "icon": "weatherRain" },
+        { "values": ["27", "CONDITION_CHANCE_OF_SHOWERS", "CHANCE_OF_SHOWERS", "Chance Showers"], "label": "Chance Showers", "icon": "weatherRain" },
+        { "values": ["28", "CONDITION_CHANCE_OF_THUNDERSTORMS", "CHANCE_OF_THUNDERSTORMS", "Chance Storms"], "label": "Chance Storms", "icon": "weatherStorm" },
+        { "values": ["29", "CONDITION_MIST", "MIST", "Mist"], "label": "Mist", "icon": "weatherFog" },
+        { "values": ["30", "CONDITION_DUST", "DUST", "Dust"], "label": "Dust", "icon": "weatherFog" },
+        { "values": ["31", "CONDITION_DRIZZLE", "DRIZZLE", "Drizzle"], "label": "Drizzle", "icon": "weatherRain" },
+        { "values": ["32", "CONDITION_TORNADO", "TORNADO", "Tornado"], "label": "Tornado", "icon": "weatherWind" },
+        { "values": ["33", "CONDITION_SMOKE", "SMOKE", "Smoke"], "label": "Smoke", "icon": "weatherFog" },
+        { "values": ["34", "CONDITION_ICE", "ICE", "Ice"], "label": "Ice", "icon": "weatherSnow" },
+        { "values": ["35", "CONDITION_SAND", "SAND", "Sand"], "label": "Sand", "icon": "weatherFog" },
+        { "values": ["36", "CONDITION_SQUALL", "SQUALL", "Squall"], "label": "Squall", "icon": "weatherWind" },
+        { "values": ["37", "CONDITION_SANDSTORM", "SANDSTORM", "Sandstorm"], "label": "Sandstorm", "icon": "weatherWind" },
+        { "values": ["38", "CONDITION_VOLCANIC_ASH", "VOLCANIC_ASH", "Volcanic Ash"], "label": "Volcanic Ash", "icon": "weatherFog" },
+        { "values": ["39", "CONDITION_HAZE", "HAZE", "Haze"], "label": "Haze", "icon": "weatherFog" },
+        { "values": ["40", "CONDITION_FAIR", "FAIR", "Fair"], "label": "Fair", "icon": "weatherClear" },
+        { "values": ["41", "CONDITION_HURRICANE", "HURRICANE", "Hurricane"], "label": "Hurricane", "icon": "weatherWind" },
+        { "values": ["42", "CONDITION_TROPICAL_STORM", "TROPICAL_STORM", "Tropical Storm"], "label": "Tropical Storm", "icon": "weatherStorm" },
+        { "values": ["43", "CONDITION_CHANCE_OF_SNOW", "CHANCE_OF_SNOW", "Chance Snow"], "label": "Chance Snow", "icon": "weatherSnow" },
+        { "values": ["44", "CONDITION_CHANCE_OF_RAIN_SNOW", "CHANCE_OF_RAIN_SNOW", "Chance Rain/Snow"], "label": "Chance Rain/Snow", "icon": "weatherSnow" },
+        { "values": ["45", "CONDITION_CLOUDY_CHANCE_OF_RAIN", "CLOUDY_CHANCE_OF_RAIN", "Cloudy, Chance Rain"], "label": "Cloudy, Chance Rain", "icon": "weatherRain" },
+        { "values": ["46", "CONDITION_CLOUDY_CHANCE_OF_SNOW", "CLOUDY_CHANCE_OF_SNOW", "Cloudy, Chance Snow"], "label": "Cloudy, Chance Snow", "icon": "weatherSnow" },
+        { "values": ["47", "CONDITION_CLOUDY_CHANCE_OF_RAIN_SNOW", "CLOUDY_CHANCE_OF_RAIN_SNOW", "Cloudy, Chance Rain/Snow"], "label": "Cloudy, Chance Rain/Snow", "icon": "weatherSnow" },
+        { "values": ["48", "CONDITION_FLURRIES", "FLURRIES", "Flurries"], "label": "Flurries", "icon": "weatherSnow" },
+        { "values": ["49", "CONDITION_FREEZING_RAIN", "FREEZING_RAIN", "Freezing Rain"], "label": "Freezing Rain", "icon": "weatherSnow" },
+        { "values": ["50", "CONDITION_SLEET", "SLEET", "Sleet"], "label": "Sleet", "icon": "weatherSnow" },
+        { "values": ["51", "CONDITION_ICE_SNOW", "ICE_SNOW", "Ice/Snow"], "label": "Ice/Snow", "icon": "weatherSnow" },
+        { "values": ["52", "CONDITION_THIN_CLOUDS", "THIN_CLOUDS", "Thin Clouds"], "label": "Thin Clouds", "icon": "weatherCloudy" },
+        { "values": ["53", "CONDITION_UNKNOWN", "UNKNOWN", "Unknown"], "label": "Unknown", "icon": "weather" }
+      ]
+    }
+  ]
+}

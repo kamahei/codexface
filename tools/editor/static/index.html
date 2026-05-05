@@ -55,6 +55,7 @@
           <button class="tab-button active" type="button" data-tab="parts" data-i18n="tabParts">Parts</button>
           <button class="tab-button" type="button" data-tab="adjust" data-i18n="tabAdjust">Adjust</button>
           <button class="tab-button" type="button" data-tab="palette" data-i18n="tabPalette">Palette</button>
+          <button class="tab-button" type="button" data-tab="enum" data-i18n="tabEnum">Enum</button>
           <button class="tab-button" type="button" data-tab="codex" data-i18n="tabCodex">Codex</button>
           <button class="tab-button" type="button" data-tab="snapshots" data-i18n="tabSnapshots">Drafts</button>
         </nav>
@@ -102,6 +103,12 @@
             <input id="paletteFilter" type="search" data-i18n-placeholder="paletteFilterPlaceholder" placeholder="steps, ring, hand">
           </div>
           <div id="palette" class="palette-list"></div>
+        </section>
+
+        <section id="tab-enum" class="tab-panel">
+          <h2 data-i18n="enumHeading">Enum Mappings</h2>
+          <button id="saveEnumMappingsButton" type="button" data-i18n="saveEnumMappings">Save enum mappings</button>
+          <div id="enumEditor" class="enum-editor"></div>
         </section>
 
         <section id="tab-codex" class="tab-panel">

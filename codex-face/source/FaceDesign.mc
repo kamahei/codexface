@@ -40,6 +40,8 @@ module FaceDesign {
         return value.toString();
     }
 
+
+
     function wantsSource(source as String) as Boolean {
         if (source.equals("time")) { return true; }
         return false;
@@ -84,7 +86,8 @@ module FaceDesign {
     function drawIconDataText(dc as Dc, x as Numeric, y as Numeric, font as FontType, iconResourceId as ResourceId?, icon as String, text as String, color as Number, iconColor as Number, iconSize as Number, gap as Number, align as String, rotationDeg as Float) as Void {
         var textWidth = dc.getTextWidthInPixels(text, font);
         var hasIcon = (iconResourceId != null) || !icon.equals("");
-        var totalWidth = hasIcon ? iconSize + gap + textWidth : textWidth;
+        var hasText = !text.equals("");
+        var totalWidth = hasIcon ? (hasText ? iconSize + gap + textWidth : iconSize) : textWidth;
         var startX = x;
 
         if (align.equals("center")) {
@@ -96,7 +99,7 @@ module FaceDesign {
         var angle = Math.toRadians(rotationDeg);
         var cos = Math.cos(angle);
         var sin = Math.sin(angle);
-        var textX = hasIcon ? startX + iconSize + gap : startX;
+        var textX = (hasIcon && hasText) ? startX + iconSize + gap : startX;
         var textPoint = rotatePoint(x, y, textX, y, cos, sin);
 
         if (hasIcon) {
@@ -108,8 +111,10 @@ module FaceDesign {
             }
         }
 
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        drawRotatedText(dc, textPoint[0], textPoint[1], font, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER, rotationDeg);
+        if (hasText) {
+            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+            drawRotatedText(dc, textPoint[0], textPoint[1], font, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER, rotationDeg);
+        }
     }
 
     function rotatePoint(cx as Numeric, cy as Numeric, x as Numeric, y as Numeric, cos as Float, sin as Float) as [Numeric, Numeric] {
@@ -164,11 +169,55 @@ module FaceDesign {
             dc.drawCircle(rightPoint[0], rightPoint[1], size / 5);
             drawRotatedLine(dc, cx, cy, cx - (size / 4), cy + (size / 4), cx, cy - (size / 3), cos, sin);
             drawRotatedLine(dc, cx, cy, cx + (size / 4), cy + (size / 4), cx, cy - (size / 3), cos, sin);
+        } else if (icon.equals("weatherClear")) {
+            var sunPoint = rotatePoint(cx, cy, cx, cy, cos, sin);
+            dc.drawCircle(sunPoint[0], sunPoint[1], size / 4);
+            drawRotatedLine(dc, cx, cy, cx, cy - (size / 2), cx, cy - (size / 3), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx, cy + (size / 3), cx, cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 2), cy, cx - (size / 3), cy, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx + (size / 3), cy, cx + (size / 2), cy, cos, sin);
+        } else if (icon.equals("weatherPartlyCloudy")) {
+            var sun = rotatePoint(cx, cy, cx - (size / 5), cy - (size / 5), cos, sin);
+            dc.drawCircle(sun[0], sun[1], size / 5);
+            drawWeatherCloud(dc, cx, cy, size, cos, sin);
+        } else if (icon.equals("weatherRain")) {
+            drawWeatherCloud(dc, cx, cy, size, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 6), cy + (size / 4), cx - (size / 4), cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx + (size / 6), cy + (size / 4), cx + (size / 12), cy + (size / 2), cos, sin);
+        } else if (icon.equals("weatherSnow")) {
+            drawWeatherCloud(dc, cx, cy, size, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 5), cy + (size / 3), cx - (size / 5), cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx + (size / 5), cy + (size / 3), cx + (size / 5), cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 4), cy + (size / 2), cx - (size / 6), cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx + (size / 6), cy + (size / 2), cx + (size / 4), cy + (size / 2), cos, sin);
+        } else if (icon.equals("weatherStorm")) {
+            drawWeatherCloud(dc, cx, cy, size, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx, cy + (size / 4), cx - (size / 8), cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 8), cy + (size / 2), cx + (size / 7), cy + (size / 2), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx + (size / 7), cy + (size / 2), cx, cy + (size * 3 / 4), cos, sin);
+        } else if (icon.equals("weatherFog")) {
+            drawWeatherCloud(dc, cx, cy, size, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 2), cy + (size / 3), cx + (size / 2), cy + (size / 3), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 3), cy + (size / 2), cx + (size / 3), cy + (size / 2), cos, sin);
+        } else if (icon.equals("weatherWind")) {
+            drawRotatedLine(dc, cx, cy, cx - (size / 2), cy - (size / 5), cx + (size / 3), cy - (size / 5), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 3), cy, cx + (size / 2), cy, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 2), cy + (size / 5), cx + (size / 4), cy + (size / 5), cos, sin);
+        } else if (icon.equals("weather") || icon.equals("weatherCloudy")) {
+            drawWeatherCloud(dc, cx, cy, size, cos, sin);
         } else {
             drawRotatedLine(dc, cx, cy, cx - (size / 4), cy + (size / 3), cx, cy - (size / 3), cos, sin);
             drawRotatedLine(dc, cx, cy, cx, cy - (size / 3), cx + (size / 4), cy + (size / 3), cos, sin);
             drawRotatedLine(dc, cx, cy, cx - (size / 3), cy + (size / 3), cx + (size / 3), cy + (size / 3), cos, sin);
         }
+    }
+
+    function drawWeatherCloud(dc as Dc, cx as Numeric, cy as Numeric, size as Number, cos as Float, sin as Float) as Void {
+        var left = rotatePoint(cx, cy, cx - (size / 5), cy + (size / 10), cos, sin);
+        var right = rotatePoint(cx, cy, cx + (size / 6), cy + (size / 12), cos, sin);
+        dc.drawCircle(left[0], left[1], size / 4);
+        dc.drawCircle(right[0], right[1], size / 5);
+        drawRotatedLine(dc, cx, cy, cx - (size / 2), cy + (size / 4), cx + (size / 2), cy + (size / 4), cos, sin);
     }
 
     function drawTicks(dc as Dc, cx as Number, cy as Number, count as Number, radiusOuter as Number, majorEvery as Number, majorLength as Number, minorLength as Number, majorWidth as Number, minorWidth as Number, majorColor as Number, minorColor as Number, startAngleDeg as Float) as Void {

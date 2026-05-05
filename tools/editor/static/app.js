@@ -20,6 +20,8 @@ const moveStepEl = document.querySelector("#moveStep");
 const undoMoveButton = document.querySelector("#undoMoveButton");
 const paletteEl = document.querySelector("#palette");
 const paletteFilterEl = document.querySelector("#paletteFilter");
+const enumEditorEl = document.querySelector("#enumEditor");
+const saveEnumMappingsButton = document.querySelector("#saveEnumMappingsButton");
 const codexProjectFolderEl = document.querySelector("#codexProjectFolder");
 const codexPromptEl = document.querySelector("#codexPrompt");
 const codexIncludeDesignEl = document.querySelector("#codexIncludeDesign");
@@ -115,11 +117,16 @@ const I18N = {
 const I18N_OVERRIDES = {
   en: {
     tabPalette: "Palette",
+    tabEnum: "Enums",
     tabCodex: "Codex",
     paletteHeading: "Part Palette",
     paletteFilter: "filter",
     paletteFilterPlaceholder: "steps, ring, hand",
     paletteNoMatches: "No matching parts",
+    enumHeading: "Enum Mappings",
+    saveEnumMappings: "Save enum mappings",
+    enumMappingsSaved: "Enum mappings saved",
+    enumMappingsPath: "Saved to local customization",
     basicParts: "Basic Parts",
     restorePart: "Restore",
     partRestored: "Part restored",
@@ -159,6 +166,8 @@ const I18N_OVERRIDES = {
     iconVisible: "show icon",
     iconImage: "icon image",
     noIconAssets: "No drawable images",
+    iconAuto: "Auto from source",
+    valueVisible: "show value",
     rotationHeading: "Rotation",
     rotationDeg: "degrees",
     rotateLeft: "Rotate left 15 degrees",
@@ -185,6 +194,7 @@ const I18N_OVERRIDES = {
     tabParts: "パーツ",
     tabAdjust: "調整",
     tabPalette: "パレット",
+    tabEnum: "Enum",
     tabCodex: "Codex",
     tabSnapshots: "下書き",
     partsHeading: "使用中のパーツ",
@@ -197,6 +207,10 @@ const I18N_OVERRIDES = {
     paletteFilter: "フィルタ",
     paletteFilterPlaceholder: "steps, ring, hand",
     paletteNoMatches: "一致するパーツはありません",
+    enumHeading: "Enum対応",
+    saveEnumMappings: "Enum対応を保存",
+    enumMappingsSaved: "Enum対応を保存しました",
+    enumMappingsPath: "local カスタマイズへ保存",
     basicParts: "基本パーツ",
     restorePart: "復元",
     partRestored: "パーツを復元しました",
@@ -245,6 +259,8 @@ const I18N_OVERRIDES = {
     iconVisible: "アイコン表示",
     iconImage: "アイコン画像",
     noIconAssets: "画像がありません",
+    iconAuto: "source から自動",
+    valueVisible: "値を表示",
     rotationHeading: "回転",
     rotationDeg: "角度",
     rotateLeft: "左へ15度回転",
@@ -360,6 +376,111 @@ const DEFAULT_ICON_RESOURCES = {
   stress: "IconStress",
   weather: "IconWeather"
 };
+
+let enumMappings = normalizeEnumMappings({});
+let ENUM_VALUE_MAPS = enumMappings.enums;
+let ENUM_ICON_RESOURCES = enumMappings.iconResources;
+let WEATHER_CONDITION_SOURCES = new Set();
+let enumMappingsPath = "";
+let enumMappingsIsLocal = false;
+
+function normalizeEnumMappings(raw) {
+  const parsed = raw && typeof raw === "object" ? raw : {};
+  const enums = Array.isArray(parsed.enums) ? parsed.enums : [];
+  return {
+    version: parsed.version || 1,
+    iconResources: parsed.iconResources && typeof parsed.iconResources === "object" ? parsed.iconResources : {},
+    enums: enums.map((map) => ({
+      ...map,
+      sources: Array.isArray(map.sources) ? map.sources : [],
+      entries: Array.isArray(map.entries) ? map.entries : (Array.isArray(map.values) ? map.values : [])
+    }))
+  };
+}
+
+function setEnumMappings(raw) {
+  enumMappings = normalizeEnumMappings(raw);
+  ENUM_VALUE_MAPS = enumMappings.enums;
+  ENUM_ICON_RESOURCES = enumMappings.iconResources;
+  WEATHER_CONDITION_SOURCES = new Set(sourcesForEnum("weatherCondition"));
+}
+
+function sourcesForEnum(enumId) {
+  return enumMappings.enums.find((map) => map.id === enumId)?.sources || [];
+}
+
+function enumMapForSource(source) {
+  return ENUM_VALUE_MAPS.find((map) => (map.sources || []).includes(source || "")) || null;
+}
+
+function enumMapHasIcons(map) {
+  return (map?.entries || []).some((entry) => entry.icon || entry.resourceId);
+}
+
+function enumEntryMap(entries, key) {
+  const map = {};
+  for (const entry of entries || []) {
+    for (const value of entry.values || []) {
+      map[value] = entry[key];
+    }
+  }
+  return map;
+}
+
+function enumMapValue(map, value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const text = String(value);
+  return map[text] || map[text.toUpperCase()] || null;
+}
+
+function enumEntryForValue(entries, value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const text = String(value);
+  const upper = text.toUpperCase();
+  return (entries || []).find((entry) => (entry.values || []).some((candidate) => candidate === text || String(candidate).toUpperCase() === upper)) || null;
+}
+
+function enumDisplayValue(source, value) {
+  if (value === null || value === undefined || value === "--") {
+    return "--";
+  }
+  const map = enumMapForSource(source);
+  const entry = map ? enumEntryForValue(map.entries, value) : null;
+  return entry ? entry.label : String(value);
+}
+
+function dynamicIconForSourceValue(source, value, fallbackIcon) {
+  const map = enumMapForSource(source);
+  if (!enumMapHasIcons(map)) {
+    return fallbackIcon;
+  }
+  return enumEntryForValue(map.entries, value)?.icon || fallbackIcon;
+}
+
+function dynamicIconAssetForSourceValue(source, value) {
+  const map = enumMapForSource(source);
+  if (!enumMapHasIcons(map)) {
+    return null;
+  }
+  const entry = enumEntryForValue(map.entries, value);
+  const resourceId = entry?.resourceId || ENUM_ICON_RESOURCES[entry?.icon];
+  return resourceId ? iconAssets().find((asset) => asset.resourceId === resourceId) || null : null;
+}
+
+function serializedEnumMappings() {
+  return {
+    version: enumMappings.version || 1,
+    iconResources: { ...ENUM_ICON_RESOURCES },
+    enums: enumMappings.enums.map((map) => ({
+      ...map,
+      entries: (map.entries || []).map((entry) => ({ ...entry, values: [...(entry.values || [])] }))
+    }))
+  };
+}
 
 const BASIC_PART_TEMPLATES = [
   {
@@ -845,13 +966,22 @@ async function load() {
 }
 
 async function reloadDesignState() {
+  await loadEnumMappings();
   design = await requestJson("/api/design");
+  normalizeWeatherConditionParts();
   const assetResponse = await requestJson("/api/assets");
   assets = assetResponse.assets || [];
   selectedId = firstSelectablePart()?.id || null;
   undoStack = [];
   await preloadAssets();
   await loadSnapshotList();
+}
+
+async function loadEnumMappings() {
+  const response = await requestJson("/api/enum-mappings");
+  setEnumMappings(response.enumMappings || {});
+  enumMappingsPath = response.path || "";
+  enumMappingsIsLocal = response.isLocal === true;
 }
 
 async function preloadAssets() {
@@ -871,7 +1001,38 @@ function iconAssets() {
   return assets.filter((asset) => asset.resourceId);
 }
 
+function normalizeWeatherConditionParts() {
+  if (!design?.elements) {
+    return;
+  }
+  for (const element of design.elements) {
+    if (!WEATHER_CONDITION_SOURCES.has(element.source) || !(element.type === "dataText" || element.type === "iconDataText")) {
+      continue;
+    }
+    element.type = "iconDataText";
+    if (element.iconVisible === undefined) {
+      element.iconVisible = true;
+    }
+    if (!element.icon && !element.iconFilename && !element.iconResourceId) {
+      element.icon = iconForSource(element.source);
+    }
+    element.iconColor = element.iconColor || element.color;
+    if (!Number.isFinite(Number(element.iconSize)) || Number(element.iconSize) < 20) {
+      element.iconSize = 24;
+    }
+    if (!Number.isFinite(Number(element.gap))) {
+      element.gap = 5;
+    }
+    if (element.valueVisible !== true) {
+      element.valueVisible = false;
+    }
+  }
+}
+
 function defaultIconResourceForSource(source) {
+  if (WEATHER_CONDITION_SOURCES.has(source)) {
+    return null;
+  }
   if (source === "steps" || source === "complicationSteps") {
     return DEFAULT_ICON_RESOURCES.steps;
   }
@@ -916,7 +1077,7 @@ function defaultIconResourceForSource(source) {
 
 function defaultIconAsset(source) {
   const resourceId = defaultIconResourceForSource(source || "");
-  return iconAssets().find((asset) => asset.resourceId === resourceId) || iconAssets()[0] || null;
+  return resourceId ? iconAssets().find((asset) => asset.resourceId === resourceId) || null : null;
 }
 
 function iconAssetForElement(element) {
@@ -1167,6 +1328,7 @@ function renderAll() {
   renderSizes();
   renderColors();
   renderPalette();
+  renderEnumEditor();
   updateUndoButton();
 }
 
@@ -1370,12 +1532,16 @@ function drawIconDataText(element) {
   const text = dataTextValue(element);
   const iconSize = Number(element.iconSize || 14);
   const gap = Number(element.gap || 5);
-  const iconAsset = iconAssetForElement(element);
-  const legacyIcon = element.iconVisible === false || iconAsset ? "" : (element.icon || element.source || "steps");
+  const fixedIconAsset = iconAssetForElement(element);
+  const dynamicIconAsset = element.iconVisible === false || fixedIconAsset ? null : dynamicIconAssetForSourceValue(element.source, design.sample?.[element.source]);
+  const iconAsset = fixedIconAsset || dynamicIconAsset;
+  const fallbackIcon = element.icon || element.source || "steps";
+  const legacyIcon = element.iconVisible === false || iconAsset ? "" : dynamicIconForSourceValue(element.source, design.sample?.[element.source], fallbackIcon);
   const hasIcon = Boolean(iconAsset || legacyIcon);
+  const hasText = text !== "";
   ctx.font = fonts[element.font] || fonts.tiny;
   const textWidth = ctx.measureText(text).width;
-  const totalWidth = hasIcon ? iconSize + gap + textWidth : textWidth;
+  const totalWidth = hasIcon ? (hasText ? iconSize + gap + textWidth : iconSize) : textWidth;
   let startX = Number(element.x || 0);
   if ((element.align || "center") === "center") {
     startX -= totalWidth / 2;
@@ -1384,7 +1550,7 @@ function drawIconDataText(element) {
   }
 
   const y = Number(element.y || 0);
-  const textX = hasIcon ? startX + iconSize + gap : startX;
+  const textX = hasIcon && hasText ? startX + iconSize + gap : startX;
   if (iconAsset) {
     const image = assetImages.get(iconAsset.filename);
     if (image) {
@@ -1401,7 +1567,9 @@ function drawIconDataText(element) {
     middle: "middle",
     bottom: "bottom"
   }[element.valign || "middle"];
-  ctx.fillText(text, textX, y);
+  if (hasText) {
+    ctx.fillText(text, textX, y);
+  }
 }
 
 function drawMetricIcon(icon, cx, cy, size, color) {
@@ -1447,14 +1615,70 @@ function drawMetricIcon(icon, cx, cy, size, color) {
     ctx.lineTo(cx, cy - size * 0.35);
     ctx.lineTo(cx + size * 0.25, cy + size * 0.22);
     ctx.stroke();
-  } else if (icon === "weather") {
+  } else if (icon === "weatherClear") {
     ctx.beginPath();
-    ctx.arc(cx - size * 0.12, cy + size * 0.08, size * 0.26, Math.PI, 0);
-    ctx.arc(cx + size * 0.16, cy + size * 0.06, size * 0.22, Math.PI, 0);
-    ctx.lineTo(cx + size * 0.42, cy + size * 0.2);
-    ctx.lineTo(cx - size * 0.4, cy + size * 0.2);
-    ctx.closePath();
+    ctx.arc(cx, cy, size * 0.25, 0, Math.PI * 2);
+    ctx.moveTo(cx, cy - size * 0.5);
+    ctx.lineTo(cx, cy - size * 0.34);
+    ctx.moveTo(cx, cy + size * 0.34);
+    ctx.lineTo(cx, cy + size * 0.5);
+    ctx.moveTo(cx - size * 0.5, cy);
+    ctx.lineTo(cx - size * 0.34, cy);
+    ctx.moveTo(cx + size * 0.34, cy);
+    ctx.lineTo(cx + size * 0.5, cy);
     ctx.stroke();
+  } else if (icon === "weatherPartlyCloudy") {
+    ctx.beginPath();
+    ctx.arc(cx - size * 0.22, cy - size * 0.18, size * 0.2, 0, Math.PI * 2);
+    ctx.stroke();
+    drawWeatherCloud(ctx, cx, cy, size);
+  } else if (icon === "weatherRain") {
+    drawWeatherCloud(ctx, cx, cy, size);
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.18, cy + size * 0.3);
+    ctx.lineTo(cx - size * 0.28, cy + size * 0.52);
+    ctx.moveTo(cx + size * 0.14, cy + size * 0.3);
+    ctx.lineTo(cx + size * 0.04, cy + size * 0.52);
+    ctx.stroke();
+  } else if (icon === "weatherSnow") {
+    drawWeatherCloud(ctx, cx, cy, size);
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.2, cy + size * 0.32);
+    ctx.lineTo(cx - size * 0.2, cy + size * 0.52);
+    ctx.moveTo(cx - size * 0.28, cy + size * 0.42);
+    ctx.lineTo(cx - size * 0.12, cy + size * 0.42);
+    ctx.moveTo(cx + size * 0.2, cy + size * 0.32);
+    ctx.lineTo(cx + size * 0.2, cy + size * 0.52);
+    ctx.moveTo(cx + size * 0.12, cy + size * 0.42);
+    ctx.lineTo(cx + size * 0.28, cy + size * 0.42);
+    ctx.stroke();
+  } else if (icon === "weatherStorm") {
+    drawWeatherCloud(ctx, cx, cy, size);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + size * 0.25);
+    ctx.lineTo(cx - size * 0.12, cy + size * 0.52);
+    ctx.lineTo(cx + size * 0.12, cy + size * 0.52);
+    ctx.lineTo(cx, cy + size * 0.76);
+    ctx.stroke();
+  } else if (icon === "weatherFog") {
+    drawWeatherCloud(ctx, cx, cy, size);
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.48, cy + size * 0.34);
+    ctx.lineTo(cx + size * 0.48, cy + size * 0.34);
+    ctx.moveTo(cx - size * 0.32, cy + size * 0.52);
+    ctx.lineTo(cx + size * 0.32, cy + size * 0.52);
+    ctx.stroke();
+  } else if (icon === "weatherWind") {
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.5, cy - size * 0.2);
+    ctx.lineTo(cx + size * 0.35, cy - size * 0.2);
+    ctx.moveTo(cx - size * 0.34, cy);
+    ctx.lineTo(cx + size * 0.5, cy);
+    ctx.moveTo(cx - size * 0.5, cy + size * 0.2);
+    ctx.lineTo(cx + size * 0.26, cy + size * 0.2);
+    ctx.stroke();
+  } else if (icon === "weather" || icon === "weatherCloudy") {
+    drawWeatherCloud(ctx, cx, cy, size);
   } else {
     ctx.beginPath();
     ctx.moveTo(cx - size * 0.28, cy + size * 0.38);
@@ -1467,9 +1691,22 @@ function drawMetricIcon(icon, cx, cy, size, color) {
   ctx.restore();
 }
 
+function drawWeatherCloud(targetCtx, cx, cy, size) {
+  targetCtx.beginPath();
+  targetCtx.arc(cx - size * 0.12, cy + size * 0.08, size * 0.26, Math.PI, 0);
+  targetCtx.arc(cx + size * 0.16, cy + size * 0.06, size * 0.22, Math.PI, 0);
+  targetCtx.lineTo(cx + size * 0.42, cy + size * 0.2);
+  targetCtx.lineTo(cx - size * 0.4, cy + size * 0.2);
+  targetCtx.closePath();
+  targetCtx.stroke();
+}
+
 function dataTextValue(element) {
+  if (element.valueVisible === false) {
+    return "";
+  }
   const sample = design.sample || {};
-  const value = sample[element.source] ?? "--";
+  const value = enumDisplayValue(element.source, sample[element.source] ?? "--");
   return `${element.prefix || ""}${value}${element.suffix || ""}`;
 }
 
@@ -1677,29 +1914,56 @@ function renderIconFields(element) {
   visibleWrapper.append(visibleInput, visibleText);
   dataFieldsEl.append(visibleWrapper);
 
+  const valueWrapper = document.createElement("label");
+  valueWrapper.className = "toggle-field";
+  const valueInput = document.createElement("input");
+  valueInput.type = "checkbox";
+  valueInput.checked = element.valueVisible !== false;
+  const valueText = document.createElement("span");
+  valueText.textContent = t("valueVisible");
+  valueInput.addEventListener("change", () => {
+    if (valueInput.checked) {
+      element.valueVisible = true;
+    } else {
+      element.valueVisible = false;
+    }
+    renderAll();
+  });
+  valueWrapper.append(valueInput, valueText);
+  dataFieldsEl.append(valueWrapper);
+
   const choices = iconAssets();
   if (choices.length === 0) {
     dataFieldsEl.insertAdjacentHTML("beforeend", `<div class="empty-state">${t("noIconAssets")}</div>`);
     return;
   }
 
-  const selected = ensureIconAsset(element);
+  const selected = iconAssetForElement(element);
   const wrapper = document.createElement("div");
   wrapper.className = "field";
   const label = document.createElement("label");
   label.textContent = t("iconImage");
   const select = document.createElement("select");
   select.disabled = element.iconVisible === false;
+  const autoOption = document.createElement("option");
+  autoOption.value = "";
+  autoOption.textContent = t("iconAuto");
+  select.append(autoOption);
   for (const asset of choices) {
     const option = document.createElement("option");
     option.value = asset.resourceId;
     option.textContent = `${asset.resourceId} (${asset.filename})`;
     select.append(option);
   }
-  if (selected) {
-    select.value = selected.resourceId;
-  }
+  select.value = selected ? selected.resourceId : "";
   select.addEventListener("change", () => {
+    if (select.value === "") {
+      delete element.iconFilename;
+      delete element.iconResourceId;
+      element.icon = iconForSource(element.source || "");
+      renderAll();
+      return;
+    }
     const next = choices.find((asset) => asset.resourceId === select.value);
     if (next) {
       setIconAsset(element, next);
@@ -1863,7 +2127,7 @@ function renderPalette() {
       name.textContent = source;
       const sample = document.createElement("span");
       sample.className = "palette-sample";
-      sample.textContent = String(design.sample?.[source] ?? "--");
+      sample.textContent = enumDisplayValue(source, design.sample?.[source] ?? "--");
       const action = document.createElement("span");
       action.className = "palette-action";
       action.textContent = added ? t("paletteAdded") : t("paletteAdd");
@@ -1880,6 +2144,86 @@ function renderPalette() {
 
   if (rendered === 0) {
     paletteEl.innerHTML = `<div class="empty-state">${t("paletteNoMatches")}</div>`;
+  }
+}
+
+function renderEnumEditor() {
+  if (!enumEditorEl) {
+    return;
+  }
+  enumEditorEl.innerHTML = "";
+  const location = document.createElement("div");
+  location.className = "empty-state";
+  location.textContent = `${t("enumMappingsPath")}: ${enumMappingsPath || "-"}`;
+  enumEditorEl.append(location);
+
+  for (const enumMap of enumMappings.enums || []) {
+    const group = document.createElement("section");
+    group.className = "enum-group";
+    const heading = document.createElement("h3");
+    heading.textContent = `${enumMap.id} (${(enumMap.sources || []).join(", ")})`;
+    group.append(heading);
+
+    for (const entry of enumMap.entries || []) {
+      const row = document.createElement("div");
+      row.className = "enum-row";
+
+      const values = document.createElement("div");
+      values.className = "enum-values";
+      values.title = (entry.values || []).join(", ");
+      values.textContent = (entry.values || []).slice(0, 2).join(", ");
+
+      const labelInput = document.createElement("input");
+      labelInput.type = "text";
+      labelInput.value = entry.label || "";
+      labelInput.addEventListener("input", () => {
+        entry.label = labelInput.value;
+      });
+
+      const iconSelect = document.createElement("select");
+      const hasIcons = enumMapHasIcons(enumMap);
+      iconSelect.disabled = !hasIcons;
+      const noneOption = document.createElement("option");
+      noneOption.value = "";
+      noneOption.textContent = "-";
+      iconSelect.append(noneOption);
+      for (const iconKey of Object.keys(ENUM_ICON_RESOURCES).sort()) {
+        const option = document.createElement("option");
+        option.value = iconKey;
+        option.textContent = `${iconKey} (${ENUM_ICON_RESOURCES[iconKey]})`;
+        iconSelect.append(option);
+      }
+      iconSelect.value = entry.icon || "";
+
+      const preview = document.createElement("div");
+      preview.className = "enum-icon-preview";
+      const updatePreview = () => {
+        preview.innerHTML = "";
+        const resourceId = entry.resourceId || ENUM_ICON_RESOURCES[entry.icon];
+        const asset = resourceId ? iconAssets().find((item) => item.resourceId === resourceId) : null;
+        if (asset) {
+          const img = document.createElement("img");
+          img.src = asset.url;
+          img.alt = resourceId;
+          preview.append(img);
+        }
+      };
+      iconSelect.addEventListener("change", () => {
+        if (iconSelect.value) {
+          entry.icon = iconSelect.value;
+        } else {
+          delete entry.icon;
+        }
+        updatePreview();
+        renderCanvas();
+        renderPalette();
+      });
+      updatePreview();
+
+      row.append(values, labelInput, iconSelect, preview);
+      group.append(row);
+    }
+    enumEditorEl.append(group);
   }
 }
 
@@ -1993,7 +2337,10 @@ function createDataPart(source) {
       element.icon = iconForSource(source);
       element.iconColor = element.color;
     }
-    element.iconSize = 14;
+    if (WEATHER_CONDITION_SOURCES.has(source)) {
+      element.valueVisible = false;
+    }
+    element.iconSize = WEATHER_CONDITION_SOURCES.has(source) ? 24 : 14;
     element.gap = 5;
   }
   snapElement(element);
@@ -2001,6 +2348,9 @@ function createDataPart(source) {
 }
 
 function shouldUseIconDataText(source) {
+  if (WEATHER_CONDITION_SOURCES.has(source)) {
+    return true;
+  }
   return [
     "steps",
     "stepGoal",
@@ -2183,7 +2533,19 @@ function sourceField(target) {
   select.addEventListener("change", () => {
     target.source = select.value;
     if (target.type === "iconDataText" && target.iconVisible !== false) {
+      if (WEATHER_CONDITION_SOURCES.has(select.value)) {
+        if (target.valueVisible !== true) {
+          target.valueVisible = false;
+        }
+        if (Number(target.iconSize || 0) < 20) {
+          target.iconSize = 24;
+        }
+      } else if (target.valueVisible !== undefined) {
+        delete target.valueVisible;
+      }
       if (!assignDefaultIconAsset(target, select.value)) {
+        delete target.iconFilename;
+        delete target.iconResourceId;
         target.icon = iconForSource(select.value);
         target.iconColor = target.color;
       }
@@ -2484,6 +2846,21 @@ languageSelectEl.addEventListener("change", () => {
 });
 
 paletteFilterEl.addEventListener("input", renderPalette);
+
+saveEnumMappingsButton?.addEventListener("click", async () => {
+  try {
+    const result = await requestJson("/api/enum-mappings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enumMappings: serializedEnumMappings() })
+    });
+    await loadEnumMappings();
+    renderAll();
+    setStatus(`${t("enumMappingsSaved")}: ${result.path}`);
+  } catch (error) {
+    setStatus(error.message);
+  }
+});
 
 codexProjectFolderEl.addEventListener("input", () => {
   localStorage.setItem(CODEX_PROJECT_FOLDER_KEY, codexProjectFolderEl.value.trim());
