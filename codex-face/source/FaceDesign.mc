@@ -28,7 +28,7 @@ module FaceDesign {
         dc.setPenWidth(4);
         dc.drawCircle(227, 227, 4);
         dc.setColor(0x9AA8B8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(227, 151, Graphics.FONT_LARGE, "" + sourceValue(data, "time") + "", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        drawRotatedText(dc, 227, 151, Graphics.FONT_LARGE, "" + sourceValue(data, "time") + "", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER, 0.0);
         dc.setPenWidth(1);
     }
 
@@ -45,7 +45,7 @@ module FaceDesign {
         return false;
     }
 
-    function drawHourNumerals(dc as Dc, cx as Number, cy as Number, radius as Number, font as FontType, color as Number, mode as String, customNumbers as Array<Number>, justification as Number) as Void {
+    function drawHourNumerals(dc as Dc, cx as Number, cy as Number, radius as Number, font as FontType, color as Number, mode as String, customNumbers as Array<Number>, justification as Number, rotationDeg as Float) as Void {
         var numbers = customNumbers;
         if (mode.equals("none")) {
             return;
@@ -59,14 +59,29 @@ module FaceDesign {
         for (var i = 0; i < numbers.size(); i++) {
             var hour = numbers[i];
             var normalized = hour % 12;
-            var angle = Math.toRadians(-90.0 + (normalized * 30.0));
+            var angle = Math.toRadians(rotationDeg - 90.0 + (normalized * 30.0));
             var x = cx + (radius * Math.cos(angle));
             var y = cy + (radius * Math.sin(angle));
-            dc.drawText(x, y, font, hour.toString(), justification);
+            drawRotatedText(dc, x, y, font, hour.toString(), justification, rotationDeg);
         }
     }
 
-    function drawIconDataText(dc as Dc, x as Number, y as Number, font as FontType, icon as String, text as String, color as Number, iconColor as Number, iconSize as Number, gap as Number, align as String) as Void {
+    function drawRotatedText(dc as Dc, x as Numeric, y as Numeric, font as FontType, text as String, justification as Number, rotationDeg as Float) as Void {
+        if (rotationDeg == 0.0) {
+            dc.drawText(x, y, font, text, justification);
+            return;
+        }
+
+        var vectorFont = Graphics.getVectorFont({ :font => font, :size => Graphics.getFontHeight(font) });
+        if (vectorFont == null) {
+            dc.drawText(x, y, font, text, justification);
+            return;
+        }
+
+        dc.drawAngledText(x, y, vectorFont, text, justification, -rotationDeg);
+    }
+
+    function drawIconDataText(dc as Dc, x as Numeric, y as Numeric, font as FontType, icon as String, text as String, color as Number, iconColor as Number, iconSize as Number, gap as Number, align as String, rotationDeg as Float) as Void {
         var textWidth = dc.getTextWidthInPixels(text, font);
         var totalWidth = iconSize + gap + textWidth;
         var startX = x;
@@ -77,44 +92,73 @@ module FaceDesign {
             startX = x - totalWidth;
         }
 
-        drawMetricIcon(dc, icon, startX + (iconSize / 2), y, iconSize, iconColor);
+        var angle = Math.toRadians(rotationDeg);
+        var cos = Math.cos(angle);
+        var sin = Math.sin(angle);
+        var iconPoint = rotatePoint(x, y, startX + (iconSize / 2), y, cos, sin);
+        var textPoint = rotatePoint(x, y, startX + iconSize + gap, y, cos, sin);
+
+        drawMetricIcon(dc, icon, iconPoint[0], iconPoint[1], iconSize, iconColor, rotationDeg);
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(startX + iconSize + gap, y, font, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        drawRotatedText(dc, textPoint[0], textPoint[1], font, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER, rotationDeg);
     }
 
-    function drawMetricIcon(dc as Dc, icon as String, cx as Number, cy as Number, size as Number, color as Number) as Void {
+    function rotatePoint(cx as Numeric, cy as Numeric, x as Numeric, y as Numeric, cos as Float, sin as Float) as [Numeric, Numeric] {
+        return [cx + ((x - cx) * cos) - ((y - cy) * sin), cy + ((x - cx) * sin) + ((y - cy) * cos)];
+    }
+
+    function drawRotatedLine(dc as Dc, cx as Numeric, cy as Numeric, x1 as Numeric, y1 as Numeric, x2 as Numeric, y2 as Numeric, cos as Float, sin as Float) as Void {
+        var startPoint = rotatePoint(cx, cy, x1, y1, cos, sin);
+        var endPoint = rotatePoint(cx, cy, x2, y2, cos, sin);
+        dc.drawLine(startPoint[0], startPoint[1], endPoint[0], endPoint[1]);
+    }
+
+    function drawRotatedRectangle(dc as Dc, cx as Numeric, cy as Numeric, x as Numeric, y as Numeric, width as Numeric, height as Numeric, cos as Float, sin as Float) as Void {
+        drawRotatedLine(dc, cx, cy, x, y, x + width, y, cos, sin);
+        drawRotatedLine(dc, cx, cy, x + width, y, x + width, y + height, cos, sin);
+        drawRotatedLine(dc, cx, cy, x + width, y + height, x, y + height, cos, sin);
+        drawRotatedLine(dc, cx, cy, x, y + height, x, y, cos, sin);
+    }
+
+    function drawMetricIcon(dc as Dc, icon as String, cx as Numeric, cy as Numeric, size as Number, color as Number, rotationDeg as Float) as Void {
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
+        var angle = Math.toRadians(rotationDeg);
+        var cos = Math.cos(angle);
+        var sin = Math.sin(angle);
 
         if (icon.equals("heartRate") || icon.equals("heart")) {
             var half = size / 2;
             var points = new Array<[Numeric, Numeric]>[6];
-            points[0] = [cx, cy + half];
-            points[1] = [cx - half, cy];
-            points[2] = [cx - (half / 2), cy - half];
-            points[3] = [cx, cy - (half / 4)];
-            points[4] = [cx + (half / 2), cy - half];
-            points[5] = [cx + half, cy];
+            points[0] = rotatePoint(cx, cy, cx, cy + half, cos, sin);
+            points[1] = rotatePoint(cx, cy, cx - half, cy, cos, sin);
+            points[2] = rotatePoint(cx, cy, cx - (half / 2), cy - half, cos, sin);
+            points[3] = rotatePoint(cx, cy, cx, cy - (half / 4), cos, sin);
+            points[4] = rotatePoint(cx, cy, cx + (half / 2), cy - half, cos, sin);
+            points[5] = rotatePoint(cx, cy, cx + half, cy, cos, sin);
             dc.setColor(color, color);
             dc.fillPolygon(points);
         } else if (icon.equals("battery")) {
             var w = size;
             var h = size / 2;
-            dc.drawRectangle(cx - (w / 2), cy - (h / 2), w, h);
-            dc.drawLine(cx + (w / 2) + 1, cy - 2, cx + (w / 2) + 1, cy + 2);
+            drawRotatedRectangle(dc, cx, cy, cx - (w / 2), cy - (h / 2), w, h, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx + (w / 2) + 1, cy - 2, cx + (w / 2) + 1, cy + 2, cos, sin);
         } else if (icon.equals("calories")) {
-            dc.drawCircle(cx, cy + 1, size / 3);
-            dc.drawLine(cx, cy - (size / 2), cx - (size / 4), cy);
-            dc.drawLine(cx, cy - (size / 2), cx + (size / 4), cy);
+            var caloriePoint = rotatePoint(cx, cy, cx, cy + 1, cos, sin);
+            dc.drawCircle(caloriePoint[0], caloriePoint[1], size / 3);
+            drawRotatedLine(dc, cx, cy, cx, cy - (size / 2), cx - (size / 4), cy, cos, sin);
+            drawRotatedLine(dc, cx, cy, cx, cy - (size / 2), cx + (size / 4), cy, cos, sin);
         } else if (icon.equals("distance")) {
-            dc.drawCircle(cx - (size / 4), cy + (size / 4), size / 5);
-            dc.drawCircle(cx + (size / 4), cy + (size / 4), size / 5);
-            dc.drawLine(cx - (size / 4), cy + (size / 4), cx, cy - (size / 3));
-            dc.drawLine(cx + (size / 4), cy + (size / 4), cx, cy - (size / 3));
+            var leftPoint = rotatePoint(cx, cy, cx - (size / 4), cy + (size / 4), cos, sin);
+            var rightPoint = rotatePoint(cx, cy, cx + (size / 4), cy + (size / 4), cos, sin);
+            dc.drawCircle(leftPoint[0], leftPoint[1], size / 5);
+            dc.drawCircle(rightPoint[0], rightPoint[1], size / 5);
+            drawRotatedLine(dc, cx, cy, cx - (size / 4), cy + (size / 4), cx, cy - (size / 3), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx + (size / 4), cy + (size / 4), cx, cy - (size / 3), cos, sin);
         } else {
-            dc.drawLine(cx - (size / 4), cy + (size / 3), cx, cy - (size / 3));
-            dc.drawLine(cx, cy - (size / 3), cx + (size / 4), cy + (size / 3));
-            dc.drawLine(cx - (size / 3), cy + (size / 3), cx + (size / 3), cy + (size / 3));
+            drawRotatedLine(dc, cx, cy, cx - (size / 4), cy + (size / 3), cx, cy - (size / 3), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx, cy - (size / 3), cx + (size / 4), cy + (size / 3), cos, sin);
+            drawRotatedLine(dc, cx, cy, cx - (size / 3), cy + (size / 3), cx + (size / 3), cy + (size / 3), cos, sin);
         }
     }
 
@@ -157,20 +201,45 @@ module FaceDesign {
         }
     }
 
-    function drawBitmap(dc as Dc, resourceId as ResourceId, x as Number, y as Number, width as Number, height as Number) as Void {
+    function drawBitmap(dc as Dc, resourceId as ResourceId, x as Number, y as Number, width as Number, height as Number, rotationDeg as Float) as Void {
         var bitmap = WatchUi.loadResource(resourceId) as BitmapResource?;
         if (bitmap == null) {
             return;
         }
 
-        var drawX = x;
-        var drawY = y;
+        var bitmapWidth = bitmap.getWidth();
+        var bitmapHeight = bitmap.getHeight();
 
-        if ((width > 0) && (height > 0)) {
-            drawX = x - (width / 2);
-            drawY = y - (height / 2);
+        if (width <= 0) {
+            width = bitmapWidth;
+        }
+        if (height <= 0) {
+            height = bitmapHeight;
         }
 
-        dc.drawBitmap(drawX, drawY, bitmap);
+        var drawX = x - (width / 2);
+        var drawY = y - (height / 2);
+
+        if (rotationDeg == 0.0) {
+            dc.drawScaledBitmap(drawX, drawY, width, height, bitmap);
+            return;
+        }
+
+        var scaleX = width / (bitmapWidth * 1.0);
+        var scaleY = height / (bitmapHeight * 1.0);
+        var angle = Math.toRadians(rotationDeg);
+        var cos = Math.cos(angle);
+        var sin = Math.sin(angle);
+        var transform = new Graphics.AffineTransform();
+        transform.setMatrix([
+            cos * scaleX,
+            -sin * scaleY,
+            x - ((bitmapWidth / 2.0) * cos * scaleX) + ((bitmapHeight / 2.0) * sin * scaleY),
+            sin * scaleX,
+            cos * scaleY,
+            y - ((bitmapWidth / 2.0) * sin * scaleX) - ((bitmapHeight / 2.0) * cos * scaleY)
+        ]);
+
+        dc.drawBitmap2(0, 0, bitmap, { :transform => transform, :filterMode => Graphics.FILTER_MODE_POINT });
     }
 }

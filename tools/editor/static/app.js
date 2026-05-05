@@ -11,6 +11,7 @@ const snapshotNameEl = document.querySelector("#snapshotName");
 const snapshotSelectEl = document.querySelector("#snapshotSelect");
 const loadSnapshotButton = document.querySelector("#loadSnapshotButton");
 const positionFieldsEl = document.querySelector("#positionFields");
+const rotationFieldsEl = document.querySelector("#rotationFields");
 const dataFieldsEl = document.querySelector("#dataFields");
 const fontFieldsEl = document.querySelector("#fontFields");
 const sizeFieldsEl = document.querySelector("#sizeFields");
@@ -155,6 +156,11 @@ const I18N_OVERRIDES = {
     paletteAdded: "Added",
     deletePart: "Delete part",
     noActiveParts: "No active parts",
+    rotationHeading: "Rotation",
+    rotationDeg: "degrees",
+    rotateLeft: "Rotate left 15 degrees",
+    rotateRight: "Rotate right 15 degrees",
+    noRotation: "No rotation controls",
     partAdded: "Part added",
     partDeleted: "Part deleted",
     hourNumeralMode: "mode",
@@ -233,6 +239,11 @@ const I18N_OVERRIDES = {
     noFont: "フォントフィールドはありません",
     noSize: "サイズフィールドはありません",
     noActiveParts: "使用中のパーツはありません",
+    rotationHeading: "回転",
+    rotationDeg: "角度",
+    rotateLeft: "左へ15度回転",
+    rotateRight: "右へ15度回転",
+    noRotation: "回転調整はありません",
     lockPart: "パーツをロック",
     lockedPart: "ロック中",
     undoPosition: "移動を元に戻す",
@@ -320,11 +331,14 @@ const fontNames = Object.keys(fonts);
 const SIZE_FIELDS_BY_TYPE = {
   bitmap: ["width", "height"],
   ring: ["radius", "strokeWidth"],
-  ticks: ["count", "radiusOuter", "majorEvery", "majorLength", "minorLength", "majorWidth", "minorWidth", "startAngleDeg"],
-  hand: ["length", "tailLength", "width", "capRadius", "angleOffsetDeg"],
+  ticks: ["count", "radiusOuter", "majorEvery", "majorLength", "minorLength", "majorWidth", "minorWidth"],
+  hand: ["length", "tailLength", "width", "capRadius"],
   iconDataText: ["iconSize", "gap"],
   hourNumerals: ["radius"]
 };
+
+const ROTATION_STEP_DEG = 15;
+const ROTATION_TYPES = new Set(["bitmap", "ticks", "hand", "text", "dataText", "iconDataText", "hourNumerals"]);
 
 const BASIC_PART_TEMPLATES = [
   {
@@ -975,10 +989,68 @@ function angleForHand(element) {
   return degToRad(Number(element.angleDeg || 0)) + offset;
 }
 
+function snapRotation(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return 0;
+  }
+  return Math.round(numeric / ROTATION_STEP_DEG) * ROTATION_STEP_DEG;
+}
+
+function rotationTarget(element) {
+  if (!element || !ROTATION_TYPES.has(element.type)) {
+    return null;
+  }
+  if (element.type === "hand") {
+    return { key: "angleOffsetDeg", defaultValue: 0 };
+  }
+  if (element.type === "ticks") {
+    return { key: "startAngleDeg", defaultValue: -90 };
+  }
+  return { key: "rotationDeg", defaultValue: 0 };
+}
+
+function rotationValue(element) {
+  const target = rotationTarget(element);
+  if (!target) {
+    return 0;
+  }
+  return snapRotation(element[target.key] ?? target.defaultValue);
+}
+
+function setRotationValue(element, value) {
+  const target = rotationTarget(element);
+  if (!target) {
+    return 0;
+  }
+  const next = snapRotation(value);
+  if (target.key === "rotationDeg" && next === target.defaultValue) {
+    delete element[target.key];
+  } else {
+    element[target.key] = next;
+  }
+  return next;
+}
+
+function drawWithRotation(element, draw) {
+  const rotation = rotationValue(element);
+  if (rotation === 0 || !("x" in element) || !("y" in element)) {
+    draw();
+    return;
+  }
+  ctx.save();
+  ctx.translate(Number(element.x || 0), Number(element.y || 0));
+  ctx.rotate(degToRad(rotation));
+  ctx.translate(-Number(element.x || 0), -Number(element.y || 0));
+  draw();
+  ctx.restore();
+}
+
 function renderAll() {
   renderCanvas();
   renderParts();
   renderPosition();
+  renderRotation();
   renderData();
   renderFonts();
   renderSizes();
@@ -1020,12 +1092,7 @@ function drawElement(element) {
     ctx.fillStyle = element.color || design.theme.background || "#000";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   } else if (element.type === "bitmap") {
-    const image = assetImages.get(element.filename);
-    if (image) {
-      const width = Number(element.width || image.naturalWidth || 64);
-      const height = Number(element.height || image.naturalHeight || 64);
-      ctx.drawImage(image, Number(element.x || 0) - width / 2, Number(element.y || 0) - height / 2, width, height);
-    }
+    drawWithRotation(element, () => drawBitmapElement(element));
   } else if (element.type === "ring") {
     ctx.strokeStyle = element.color || "#fff";
     ctx.lineWidth = Number(element.strokeWidth || 1);
@@ -1037,12 +1104,22 @@ function drawElement(element) {
   } else if (element.type === "hand") {
     drawHand(element);
   } else if (element.type === "hourNumerals") {
-    drawHourNumerals(element);
+    drawWithRotation(element, () => drawHourNumerals(element));
   } else if (element.type === "text" || element.type === "dataText") {
-    drawText(element);
+    drawWithRotation(element, () => drawText(element));
   } else if (element.type === "iconDataText") {
-    drawIconDataText(element);
+    drawWithRotation(element, () => drawIconDataText(element));
   }
+}
+
+function drawBitmapElement(element) {
+  const image = assetImages.get(element.filename);
+  if (!image) {
+    return;
+  }
+  const width = Number(element.width || image.naturalWidth || 64);
+  const height = Number(element.height || image.naturalHeight || 64);
+  ctx.drawImage(image, Number(element.x || 0) - width / 2, Number(element.y || 0) - height / 2, width, height);
 }
 
 function drawGrid() {
@@ -1382,6 +1459,56 @@ function renderPosition() {
   }
   positionFieldsEl.append(positionNumberField("x", element));
   positionFieldsEl.append(positionNumberField("y", element));
+}
+
+function renderRotation() {
+  const element = getSelected();
+  rotationFieldsEl.innerHTML = "";
+  const target = rotationTarget(element);
+  if (!target) {
+    rotationFieldsEl.innerHTML = `<div class="empty-state">${t("noRotation")}</div>`;
+    return;
+  }
+
+  const controls = document.createElement("div");
+  controls.className = "rotation-controls";
+  const rotateLeft = document.createElement("button");
+  rotateLeft.type = "button";
+  rotateLeft.textContent = "-15";
+  rotateLeft.title = t("rotateLeft");
+  rotateLeft.setAttribute("aria-label", t("rotateLeft"));
+  const input = document.createElement("input");
+  input.type = "number";
+  input.step = String(ROTATION_STEP_DEG);
+  input.value = rotationValue(element);
+  input.setAttribute("aria-label", t("rotationDeg"));
+  const rotateRight = document.createElement("button");
+  rotateRight.type = "button";
+  rotateRight.textContent = "+15";
+  rotateRight.title = t("rotateRight");
+  rotateRight.setAttribute("aria-label", t("rotateRight"));
+
+  const updateRotation = (value, rerender = true) => {
+    const next = setRotationValue(element, value);
+    input.value = next;
+    if (rerender) {
+      renderAll();
+    } else {
+      renderCanvas();
+    }
+  };
+
+  rotateLeft.addEventListener("click", () => updateRotation(rotationValue(element) - ROTATION_STEP_DEG));
+  rotateRight.addEventListener("click", () => updateRotation(rotationValue(element) + ROTATION_STEP_DEG));
+  input.addEventListener("input", () => {
+    if (input.value !== "") {
+      updateRotation(input.value, false);
+    }
+  });
+  input.addEventListener("change", () => updateRotation(input.value || 0));
+
+  controls.append(rotateLeft, input, rotateRight);
+  rotationFieldsEl.append(controls);
 }
 
 function renderData() {

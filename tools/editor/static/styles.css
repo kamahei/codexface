@@ -334,6 +334,14 @@ h2 {
 #moveRight { grid-area: right; }
 #moveDown { grid-area: down; }
 
+.rotation-controls {
+  display: grid;
+  grid-template-columns: 42px 90px 42px;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
 .field {
   display: grid;
   grid-template-columns: 82px 1fr;
