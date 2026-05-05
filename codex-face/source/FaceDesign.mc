@@ -81,9 +81,10 @@ module FaceDesign {
         dc.drawAngledText(x, y, vectorFont, text, justification, -rotationDeg);
     }
 
-    function drawIconDataText(dc as Dc, x as Numeric, y as Numeric, font as FontType, icon as String, text as String, color as Number, iconColor as Number, iconSize as Number, gap as Number, align as String, rotationDeg as Float) as Void {
+    function drawIconDataText(dc as Dc, x as Numeric, y as Numeric, font as FontType, iconResourceId as ResourceId?, icon as String, text as String, color as Number, iconColor as Number, iconSize as Number, gap as Number, align as String, rotationDeg as Float) as Void {
         var textWidth = dc.getTextWidthInPixels(text, font);
-        var totalWidth = iconSize + gap + textWidth;
+        var hasIcon = (iconResourceId != null) || !icon.equals("");
+        var totalWidth = hasIcon ? iconSize + gap + textWidth : textWidth;
         var startX = x;
 
         if (align.equals("center")) {
@@ -95,10 +96,18 @@ module FaceDesign {
         var angle = Math.toRadians(rotationDeg);
         var cos = Math.cos(angle);
         var sin = Math.sin(angle);
-        var iconPoint = rotatePoint(x, y, startX + (iconSize / 2), y, cos, sin);
-        var textPoint = rotatePoint(x, y, startX + iconSize + gap, y, cos, sin);
+        var textX = hasIcon ? startX + iconSize + gap : startX;
+        var textPoint = rotatePoint(x, y, textX, y, cos, sin);
 
-        drawMetricIcon(dc, icon, iconPoint[0], iconPoint[1], iconSize, iconColor, rotationDeg);
+        if (hasIcon) {
+            var iconPoint = rotatePoint(x, y, startX + (iconSize / 2), y, cos, sin);
+            if (iconResourceId != null) {
+                drawBitmap(dc, iconResourceId as ResourceId, iconPoint[0], iconPoint[1], iconSize, iconSize, rotationDeg);
+            } else {
+                drawMetricIcon(dc, icon, iconPoint[0], iconPoint[1], iconSize, iconColor, rotationDeg);
+            }
+        }
+
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         drawRotatedText(dc, textPoint[0], textPoint[1], font, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER, rotationDeg);
     }

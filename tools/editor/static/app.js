@@ -156,6 +156,9 @@ const I18N_OVERRIDES = {
     paletteAdded: "Added",
     deletePart: "Delete part",
     noActiveParts: "No active parts",
+    iconVisible: "show icon",
+    iconImage: "icon image",
+    noIconAssets: "No drawable images",
     rotationHeading: "Rotation",
     rotationDeg: "degrees",
     rotateLeft: "Rotate left 15 degrees",
@@ -239,6 +242,9 @@ const I18N_OVERRIDES = {
     noFont: "フォントフィールドはありません",
     noSize: "サイズフィールドはありません",
     noActiveParts: "使用中のパーツはありません",
+    iconVisible: "アイコン表示",
+    iconImage: "アイコン画像",
+    noIconAssets: "画像がありません",
     rotationHeading: "回転",
     rotationDeg: "角度",
     rotateLeft: "左へ15度回転",
@@ -846,6 +852,48 @@ async function preloadAssets() {
   })));
 }
 
+function iconAssets() {
+  return assets.filter((asset) => asset.resourceId);
+}
+
+function defaultIconAsset() {
+  return iconAssets()[0] || null;
+}
+
+function iconAssetForElement(element) {
+  if (!element || element.iconVisible === false) {
+    return null;
+  }
+  return iconAssets().find((asset) => (
+    (element.iconFilename && asset.filename === element.iconFilename) ||
+    (element.iconResourceId && asset.resourceId === element.iconResourceId)
+  )) || null;
+}
+
+function setIconAsset(element, asset) {
+  if (!element || !asset) {
+    return;
+  }
+  element.iconFilename = asset.filename;
+  element.iconResourceId = asset.resourceId;
+  delete element.icon;
+}
+
+function ensureIconAsset(element) {
+  if (!element || element.type !== "iconDataText" || element.iconVisible === false) {
+    return null;
+  }
+  const selected = iconAssetForElement(element);
+  if (selected) {
+    return selected;
+  }
+  const fallback = defaultIconAsset();
+  if (fallback) {
+    setIconAsset(element, fallback);
+  }
+  return fallback;
+}
+
 async function loadSnapshotList() {
   const response = await requestJson("/api/snapshots");
   snapshotSelectEl.innerHTML = "";
@@ -1259,9 +1307,12 @@ function drawIconDataText(element) {
   const text = dataTextValue(element);
   const iconSize = Number(element.iconSize || 14);
   const gap = Number(element.gap || 5);
+  const iconAsset = iconAssetForElement(element);
+  const legacyIcon = element.iconVisible === false || iconAsset ? "" : (element.icon || element.source || "steps");
+  const hasIcon = Boolean(iconAsset || legacyIcon);
   ctx.font = fonts[element.font] || fonts.tiny;
   const textWidth = ctx.measureText(text).width;
-  const totalWidth = iconSize + gap + textWidth;
+  const totalWidth = hasIcon ? iconSize + gap + textWidth : textWidth;
   let startX = Number(element.x || 0);
   if ((element.align || "center") === "center") {
     startX -= totalWidth / 2;
@@ -1269,7 +1320,16 @@ function drawIconDataText(element) {
     startX -= totalWidth;
   }
 
-  drawMetricIcon(element.icon || element.source || "steps", startX + iconSize / 2, Number(element.y || 0), iconSize, element.iconColor || element.color || "#fff");
+  const y = Number(element.y || 0);
+  const textX = hasIcon ? startX + iconSize + gap : startX;
+  if (iconAsset) {
+    const image = assetImages.get(iconAsset.filename);
+    if (image) {
+      ctx.drawImage(image, startX, y - iconSize / 2, iconSize, iconSize);
+    }
+  } else if (legacyIcon) {
+    drawMetricIcon(legacyIcon, startX + iconSize / 2, y, iconSize, element.iconColor || element.color || "#fff");
+  }
 
   ctx.fillStyle = element.color || "#fff";
   ctx.textAlign = "left";
@@ -1278,7 +1338,7 @@ function drawIconDataText(element) {
     middle: "middle",
     bottom: "bottom"
   }[element.valign || "middle"];
-  ctx.fillText(text, startX + iconSize + gap, Number(element.y || 0));
+  ctx.fillText(text, textX, y);
 }
 
 function drawMetricIcon(icon, cx, cy, size, color) {
@@ -1532,8 +1592,59 @@ function renderData() {
   }
 
   if (element.type === "iconDataText") {
-    dataFieldsEl.append(textField("icon", element));
+    renderIconFields(element);
   }
+}
+
+function renderIconFields(element) {
+  const visibleWrapper = document.createElement("label");
+  visibleWrapper.className = "toggle-field";
+  const visibleInput = document.createElement("input");
+  visibleInput.type = "checkbox";
+  visibleInput.checked = element.iconVisible !== false;
+  const visibleText = document.createElement("span");
+  visibleText.textContent = t("iconVisible");
+  visibleInput.addEventListener("change", () => {
+    element.iconVisible = visibleInput.checked;
+    if (element.iconVisible) {
+      ensureIconAsset(element);
+    }
+    renderAll();
+  });
+  visibleWrapper.append(visibleInput, visibleText);
+  dataFieldsEl.append(visibleWrapper);
+
+  const choices = iconAssets();
+  if (choices.length === 0) {
+    dataFieldsEl.insertAdjacentHTML("beforeend", `<div class="empty-state">${t("noIconAssets")}</div>`);
+    return;
+  }
+
+  const selected = ensureIconAsset(element);
+  const wrapper = document.createElement("div");
+  wrapper.className = "field";
+  const label = document.createElement("label");
+  label.textContent = t("iconImage");
+  const select = document.createElement("select");
+  select.disabled = element.iconVisible === false;
+  for (const asset of choices) {
+    const option = document.createElement("option");
+    option.value = asset.resourceId;
+    option.textContent = `${asset.resourceId} (${asset.filename})`;
+    select.append(option);
+  }
+  if (selected) {
+    select.value = selected.resourceId;
+  }
+  select.addEventListener("change", () => {
+    const next = choices.find((asset) => asset.resourceId === select.value);
+    if (next) {
+      setIconAsset(element, next);
+      renderAll();
+    }
+  });
+  wrapper.append(label, select);
+  dataFieldsEl.append(wrapper);
 }
 
 function renderHourNumeralFields(element) {
@@ -1812,8 +1923,14 @@ function createDataPart(source) {
   };
 
   if (type === "iconDataText") {
-    element.icon = iconForSource(source);
-    element.iconColor = element.color;
+    const iconAsset = defaultIconAsset();
+    element.iconVisible = true;
+    if (iconAsset) {
+      setIconAsset(element, iconAsset);
+    } else {
+      element.icon = iconForSource(source);
+      element.iconColor = element.color;
+    }
     element.iconSize = 14;
     element.gap = 5;
   }
@@ -2003,8 +2120,8 @@ function sourceField(target) {
   select.value = target.source || "date";
   select.addEventListener("change", () => {
     target.source = select.value;
-    if (target.type === "iconDataText" && (!target.icon || target.icon === "steps" || target.icon === "heartRate")) {
-      target.icon = iconForSource(select.value);
+    if (target.type === "iconDataText" && target.iconVisible !== false) {
+      ensureIconAsset(target);
     }
     renderAll();
   });

@@ -83,6 +83,32 @@ function safeFile(root, requestPath) {
   return resolved;
 }
 
+function parseXmlAttrs(rawAttrs) {
+  const attrs = {};
+  rawAttrs.replace(/([A-Za-z_:][\w:.-]*)\s*=\s*"([^"]*)"/g, (_match, key, value) => {
+    attrs[key] = value;
+    return "";
+  });
+  return attrs;
+}
+
+function drawableResourceIds(root) {
+  const drawablesXml = path.join(root, "drawables.xml");
+  const resourceIds = new Map();
+  if (!fs.existsSync(drawablesXml)) {
+    return resourceIds;
+  }
+
+  const xml = fs.readFileSync(drawablesXml, "utf8");
+  for (const match of xml.matchAll(/<bitmap\b([^>]*)\/?>/gi)) {
+    const attrs = parseXmlAttrs(match[1] || "");
+    if (attrs.id && attrs.filename) {
+      resourceIds.set(attrs.filename, attrs.id);
+    }
+  }
+  return resourceIds;
+}
+
 function listAssets() {
   const assets = new Map();
 
@@ -90,12 +116,14 @@ function listAssets() {
     if (!fs.existsSync(root)) {
       continue;
     }
+    const resourceIds = drawableResourceIds(root);
     for (const name of fs.readdirSync(root)) {
       if (!/\.(png|jpg|jpeg|svg)$/i.test(name)) {
         continue;
       }
       assets.set(name, {
         filename: name,
+        resourceId: resourceIds.get(name) || null,
         url: `/drawables/${encodeURIComponent(name)}`
       });
     }
