@@ -19,10 +19,14 @@ const localDrawablesRoot = path.join(localRoot, "resources", "drawables");
 const previewsRoot = path.join(projectRoot, "previews");
 const codexLogsRoot = path.join(projectRoot, "logs", "codex-jobs");
 const compilerPath = path.join(repoRoot, "tools", "design", "compile-design.js");
+const buildScriptPath = path.join(projectRoot, "scripts", "build.ps1");
+const installScriptPath = path.join(projectRoot, "scripts", "install-to-garmin.ps1");
 const port = Number(process.env.PORT || process.argv[2] || 5177);
 const codexCommand = process.env.CODEX_CLI || "codex";
 const codexJobs = new Map();
+const installJobs = new Map();
 const MAX_CODEX_OUTPUT = 240000;
+const MAX_INSTALL_OUTPUT = 160000;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -146,6 +150,10 @@ function activeCodexJob() {
   return [...codexJobs.values()].find((job) => job.status === "running") || null;
 }
 
+function activeInstallJob() {
+  return [...installJobs.values()].find((job) => job.status === "running") || null;
+}
+
 function trimOutput(value) {
   if (value.length <= MAX_CODEX_OUTPUT) {
     return value;
@@ -153,8 +161,20 @@ function trimOutput(value) {
   return value.slice(value.length - MAX_CODEX_OUTPUT);
 }
 
+function trimInstallOutput(value) {
+  if (value.length <= MAX_INSTALL_OUTPUT) {
+    return value;
+  }
+  return value.slice(value.length - MAX_INSTALL_OUTPUT);
+}
+
 function appendJobOutput(job, key, chunk) {
   job[key] = trimOutput(`${job[key]}${chunk.toString()}`);
+  job.updatedAt = new Date().toISOString();
+}
+
+function appendInstallOutput(job, chunk) {
+  job.output = trimInstallOutput(`${job.output}${chunk.toString()}`);
   job.updatedAt = new Date().toISOString();
 }
 
@@ -174,6 +194,25 @@ function publicJob(job) {
     error: job.error || "",
     logFile: job.logFile || "",
     logError: job.logError || ""
+  };
+}
+
+function publicInstallJob(job) {
+  return {
+    id: job.id,
+    status: job.status,
+    phase: job.phase,
+    device: job.device,
+    startedAt: job.startedAt,
+    updatedAt: job.updatedAt,
+    endedAt: job.endedAt || null,
+    exitCode: job.exitCode,
+    signal: job.signal,
+    output: job.output,
+    error: job.error || "",
+    designPath: relativeRepoPath(localDesignPath),
+    generatedPath: relativeRepoPath(localGeneratedPath),
+    prgPath: relativeRepoPath(path.join(projectRoot, "bin", "CodexFace.prg"))
   };
 }
 
@@ -375,6 +414,128 @@ function cancelCodexJob(job) {
   }
 }
 
+function deviceIdFromDesign(design) {
+  const value = String(design?.device?.id || "fenix847mm").trim();
+  if (!/^[a-zA-Z0-9_]+$/.test(value)) {
+    const error = new Error("Design device id contains unsupported characters.");
+    error.statusCode = 400;
+    throw error;
+  }
+  return value;
+}
+
+function powershellArgs(scriptPath, args) {
+  return [
+    "-NoLogo",
+    "-NoProfile",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    scriptPath,
+    ...args
+  ];
+}
+
+function runPowerShellStep(job, phase, scriptPath, args, failedMessage) {
+  return new Promise((resolve, reject) => {
+    job.phase = phase;
+    job.updatedAt = new Date().toISOString();
+    appendInstallOutput(job, `\n[${phase}]\npowershell.exe ${powershellArgs(scriptPath, args).map(shellQuote).join(" ")}\n`);
+
+    const child = spawn("powershell.exe", powershellArgs(scriptPath, args), {
+      cwd: repoRoot,
+      env: process.env,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true
+    });
+    job.child = child;
+
+    child.stdout.on("data", (chunk) => appendInstallOutput(job, chunk));
+    child.stderr.on("data", (chunk) => appendInstallOutput(job, chunk));
+    child.on("error", (error) => {
+      job.child = null;
+      reject(error);
+    });
+    child.on("close", (code, signal) => {
+      job.child = null;
+      job.exitCode = code;
+      job.signal = signal;
+      job.updatedAt = new Date().toISOString();
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(new Error(failedMessage));
+      }
+    });
+  });
+}
+
+function startInstallJob(design) {
+  const active = activeInstallJob();
+  if (active) {
+    const error = new Error("A watch install job is already running.");
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const now = new Date().toISOString();
+  const device = deviceIdFromDesign(design);
+  const job = {
+    id,
+    status: "running",
+    phase: "saving",
+    device,
+    startedAt: now,
+    updatedAt: now,
+    endedAt: null,
+    exitCode: null,
+    signal: null,
+    output: "",
+    error: "",
+    child: null
+  };
+  installJobs.set(id, job);
+
+  setImmediate(async () => {
+    try {
+      appendInstallOutput(job, `[saving]\nWriting current face to ${relativeRepoPath(localDesignPath)}\n`);
+      writeLocalDesign(design);
+      appendInstallOutput(job, `Saved ${relativeRepoPath(localDesignPath)}\n`);
+
+      await runPowerShellStep(
+        job,
+        "building",
+        buildScriptPath,
+        ["-Device", device],
+        "Build failed. Review the build log above."
+      );
+
+      await runPowerShellStep(
+        job,
+        "transferring",
+        installScriptPath,
+        [],
+        "Transfer failed. Make sure the Garmin watch is connected and accessible from Windows."
+      );
+
+      job.status = "completed";
+      job.phase = "completed";
+      appendInstallOutput(job, "\n[completed]\nCurrent face was built and transferred to the watch.\n");
+    } catch (error) {
+      job.status = "failed";
+      job.error = error.message;
+      appendInstallOutput(job, `\n[error]\n${error.stack || error.message}\n`);
+    } finally {
+      job.updatedAt = new Date().toISOString();
+      job.endedAt = job.updatedAt;
+      job.child = null;
+    }
+  });
+
+  return job;
+}
+
 function safeSnapshotName(value) {
   const fallback = new Date().toISOString().replace(/[:.]/g, "-");
   const raw = String(value || fallback).trim() || fallback;
@@ -408,6 +569,34 @@ function listSnapshots() {
 async function handleApi(req, res, url) {
   if (req.method === "GET" && url.pathname === "/api/design") {
     return send(res, 200, fs.readFileSync(activeDesignPath(), "utf8"));
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/watch/install") {
+    const raw = await readBody(req);
+    let parsed;
+    try {
+      parsed = raw ? JSON.parse(raw) : {};
+    } catch (error) {
+      return sendJson(res, 400, { ok: false, error: "Invalid JSON request body." });
+    }
+    if (!parsed.design || typeof parsed.design !== "object") {
+      return sendJson(res, 400, { ok: false, error: "Design is required." });
+    }
+    try {
+      const job = startInstallJob(parsed.design);
+      return sendJson(res, 200, { ok: true, job: publicInstallJob(job) });
+    } catch (error) {
+      return sendJson(res, error.statusCode || 500, { ok: false, error: error.message });
+    }
+  }
+
+  if (req.method === "GET" && url.pathname.startsWith("/api/watch/install/jobs/")) {
+    const id = decodeURIComponent(url.pathname.replace("/api/watch/install/jobs/", ""));
+    const job = installJobs.get(id);
+    if (!job) {
+      return sendJson(res, 404, { ok: false, error: "Watch install job not found." });
+    }
+    return sendJson(res, 200, { ok: true, job: publicInstallJob(job) });
   }
 
   if (req.method === "GET" && url.pathname === "/api/codex/info") {

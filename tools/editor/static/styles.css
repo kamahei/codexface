@@ -36,6 +36,11 @@ button.active {
   border-color: #00d1b2;
 }
 
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .app-shell {
   height: 100vh;
   display: grid;
@@ -496,6 +501,103 @@ input[type="checkbox"] {
   color: #c9d4e2;
 }
 
+.install-dialog {
+  width: min(680px, calc(100vw - 28px));
+  max-height: min(680px, calc(100vh - 28px));
+  border: 1px solid #33404f;
+  border-radius: 8px;
+  background: #111821;
+  color: #eef3f8;
+  padding: 0;
+}
+
+.install-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.install-dialog-body {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.install-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.install-dialog-header h2 {
+  margin: 0;
+  font-size: 16px;
+  color: #eef3f8;
+}
+
+.install-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.install-steps li {
+  min-height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border: 1px solid #293545;
+  border-radius: 6px;
+  color: #93a1b2;
+  background: #0f151d;
+  text-align: center;
+  font-size: 12px;
+}
+
+.install-steps li.active {
+  border-color: #00d1b2;
+  color: #eef3f8;
+  background: #102820;
+}
+
+.install-steps li.done {
+  border-color: #2fbf71;
+  color: #c9f5dc;
+}
+
+.install-steps li.failed {
+  border-color: #ff5a5f;
+  color: #ffd1d3;
+  background: #2b1518;
+}
+
+.install-phase {
+  min-height: 22px;
+  color: #c9d4e2;
+  font-size: 13px;
+}
+
+.install-output {
+  min-height: 220px;
+  max-height: min(42vh, 360px);
+  margin: 0;
+  padding: 10px;
+  border: 1px solid #293545;
+  border-radius: 6px;
+  background: #0b1017;
+  color: #d8e2ee;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#installDialogCloseButton {
+  justify-self: end;
+  min-width: 92px;
+}
+
 @media (max-width: 920px) {
   body {
     overflow: auto;
@@ -524,5 +626,9 @@ input[type="checkbox"] {
     height: min(86vw, 454px);
     min-width: 260px;
     min-height: 260px;
+  }
+
+  .install-steps {
+    grid-template-columns: 1fr;
   }
 }

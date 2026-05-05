@@ -148,6 +148,8 @@ Main API endpoints:
 - `GET /api/snapshots/:name`
 - `POST /api/export`
 - `POST /api/compile`
+- `POST /api/watch/install`
+- `GET /api/watch/install/jobs/:id`
 - `GET /api/codex/info`
 - `POST /api/codex/run`
 - `GET /api/codex/jobs/:id`
@@ -158,6 +160,8 @@ The UI is bilingual. Add new labels to the `I18N` object or override table in `t
 The Parts tab shows active parts only. Its `View` toggle is viewer-only and must not mutate `element.visible`; deleting a part is the operation that changes the saved design. The Palette tab lists restorable basic parts plus all supported data sources, supports partial-name filtering, and adds `dataText` or `iconDataText` elements on demand. Keep default `face-design.json` focused on basic visual parts unless a user explicitly asks to ship a data part by default.
 
 The hour numerals are represented by one `hourNumerals` element. Do not add separate `3`, `6`, `9`, and `12` text elements for the standard numerals.
+
+The top-bar watch install action saves the current browser design to `codex-face/local/design/face-design.json`, starts a one-at-a-time install job, runs `codex-face/scripts/build.ps1`, then runs `codex-face/scripts/install-to-garmin.ps1`. Keep progress and errors visible through the dialog and job polling API.
 
 The Codex tab runs one local `codex exec` job at a time through `tools/editor/server.js`. It uses `--sandbox workspace-write` and `--ask-for-approval never`, runs with `codex-face/local/` as the only browser-writable workspace, stores that path in browser local storage, and writes per-job debug logs under ignored `codex-face/logs/codex-jobs/`.
 

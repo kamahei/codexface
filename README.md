@@ -73,6 +73,7 @@ Main features:
 - Configure the hour numeral part as 3/6/9/12, all numbers, no numbers, or a custom set
 - Show a 2 to 32 division grid
 - Snap positions to the grid
+- Build the current face and install it to a connected Garmin watch
 - Save the main design
 - Save and load temporary snapshots
 - Export a PNG preview

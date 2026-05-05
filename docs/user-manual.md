@@ -121,6 +121,12 @@ codex-face\local\source\FaceDesign.mc
 
 The tracked `codex-face\design\face-design.json` and `codex-face\source\FaceDesign.mc` remain the OSS template.
 
+## Install To Watch
+
+Click `Install to Watch` to save the current browser face, build the PRG, and transfer it to a connected Garmin watch.
+
+The dialog shows the save, build, and transfer phases plus the command output. If no Garmin USB mass-storage drive or portable Garmin device is accessible, the transfer phase fails and the dialog shows the error.
+
 ## Snapshots
 
 Click `Snapshot` to save the current browser design as a temporary JSON draft.

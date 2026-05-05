@@ -121,6 +121,12 @@ codex-face\local\source\FaceDesign.mc
 
 Git 管理される `codex-face\design\face-design.json` と `codex-face\source\FaceDesign.mc` は OSS テンプレートとして残します。
 
+## 時計へ出力
+
+`時計へ出力` を押すと、現在のブラウザ上のフェイスを保存し、PRG をビルドして、接続中の Garmin ウォッチへ転送します。
+
+ダイアログには保存、ビルド、転送の状態とコマンド出力が表示されます。Garmin の USB mass-storage ドライブまたはポータブルデバイスにアクセスできない場合は転送で失敗し、ダイアログにエラーが表示されます。
+
 ## 一時保存
 
 `一時保存` を押すと、現在のブラウザ上のデザインを一時 JSON として保存します。

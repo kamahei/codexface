@@ -148,6 +148,8 @@ node .\tools\editor\server.js
 - `GET /api/snapshots/:name`
 - `POST /api/export`
 - `POST /api/compile`
+- `POST /api/watch/install`
+- `GET /api/watch/install/jobs/:id`
 - `GET /api/codex/info`
 - `POST /api/codex/run`
 - `GET /api/codex/jobs/:id`
@@ -158,6 +160,8 @@ UI は英語と日本語に対応しています。新しいラベルを追加�
 パーツタブは使用中パーツのみを表示します。`表示` トグルはビューワー専用で、`element.visible` を変更してはいけません。保存デザインを変える操作はパーツ削除です。パレットタブは復元可能な基本パーツと対応データソースをすべて表示し、名前の一部でフィルタでき、必要に応じて `dataText` または `iconDataText` を追加します。ユーザーが明示しない限り、既定の `face-design.json` は基本的な見た目のパーツ中心に保ちます。
 
 時計の数字は 1 つの `hourNumerals` element で表します。標準の 3/6/9/12 表示のために、`3`、`6`、`9`、`12` の個別 text element を追加しないでください。
+
+上部バーの時計出力アクションは、現在のブラウザデザインを `codex-face/local/design/face-design.json` に保存し、同時に 1 つだけの install job を開始します。その後 `codex-face/scripts/build.ps1`、`codex-face/scripts/install-to-garmin.ps1` の順で実行します。進行状況とエラーは、ダイアログと job polling API で見える状態を保ってください。
 
 Codex タブは `tools/editor/server.js` 経由で、ローカルの `codex exec` ジョブを 1 つずつ実行します。`--sandbox workspace-write` と `--ask-for-approval never` を使い、ブラウザから書き込めるワークスペースを `codex-face/local/` に限定し、そのパスをブラウザの localStorage に保存します。ジョブごとのデバッグログは Git で無視される `codex-face/logs/codex-jobs/` に書き出します。
 

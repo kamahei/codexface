@@ -2,6 +2,7 @@ const canvas = document.querySelector("#faceCanvas");
 const ctx = canvas.getContext("2d");
 const partsEl = document.querySelector("#parts");
 const statusEl = document.querySelector("#status");
+const installButton = document.querySelector("#installButton");
 const saveButton = document.querySelector("#saveButton");
 const snapshotButton = document.querySelector("#snapshotButton");
 const exportButton = document.querySelector("#exportButton");
@@ -29,6 +30,11 @@ const gridToggleEl = document.querySelector("#gridToggle");
 const gridDivisionsEl = document.querySelector("#gridDivisions");
 const gridValueEl = document.querySelector("#gridValue");
 const snapToggleEl = document.querySelector("#snapToggle");
+const installDialogEl = document.querySelector("#installDialog");
+const installDialogCloseEl = document.querySelector("#installDialogClose");
+const installDialogCloseButtonEl = document.querySelector("#installDialogCloseButton");
+const installPhaseEl = document.querySelector("#installPhase");
+const installOutputEl = document.querySelector("#installOutput");
 
 const I18N = {
   en: {
@@ -126,6 +132,17 @@ const I18N_OVERRIDES = {
     projectFolder: "project folder",
     includeDesign: "Include current face JSON",
     commandPreview: "Command preview",
+    installWatch: "Install to Watch",
+    installDialogTitle: "Install to Watch",
+    installStepSave: "Save current face",
+    installStepBuild: "Build PRG",
+    installStepTransfer: "Transfer to watch",
+    installSaving: "Saving current face",
+    installBuilding: "Building PRG",
+    installTransferring: "Transferring to watch",
+    installCompleted: "Installed to watch",
+    installFailed: "Install failed",
+    installClose: "Close",
     runCodex: "Run Codex",
     cancelCodex: "Cancel",
     codexPromptPlaceholder: "Example: make the hands more stylish and rebuild the preview",
@@ -184,6 +201,17 @@ const I18N_OVERRIDES = {
     projectFolder: "プロジェクトフォルダ",
     includeDesign: "現在のフェイスJSONを含める",
     commandPreview: "コマンドプレビュー",
+    installWatch: "時計へ出力",
+    installDialogTitle: "時計へ出力",
+    installStepSave: "現在のフェイスを保存",
+    installStepBuild: "PRGをビルド",
+    installStepTransfer: "時計へ転送",
+    installSaving: "現在のフェイスを保存中",
+    installBuilding: "PRGをビルド中",
+    installTransferring: "時計へ転送中",
+    installCompleted: "時計への出力が完了しました",
+    installFailed: "時計への出力に失敗しました",
+    installClose: "閉じる",
     runCodex: "Codexを実行",
     cancelCodex: "キャンセル",
     codexPromptPlaceholder: "例: 針をもっとスタイリッシュにして、プレビューを再生成してください",
@@ -661,6 +689,8 @@ let drag = null;
 let undoStack = [];
 let codexPollTimer = null;
 let activeCodexJobId = null;
+let installPollTimer = null;
+let activeInstallJobId = null;
 let viewerHiddenIds = new Set();
 const UNDO_LIMIT = 100;
 const CODEX_PROJECT_FOLDER_KEY = "codex-face-project-folder";
@@ -677,6 +707,98 @@ async function requestJson(url, options) {
     throw new Error(json.error || response.statusText);
   }
   return json;
+}
+
+function showInstallDialog() {
+  if (installDialogEl.showModal && !installDialogEl.open) {
+    installDialogEl.showModal();
+  } else {
+    installDialogEl.setAttribute("open", "");
+  }
+}
+
+function closeInstallDialog() {
+  if (installDialogEl.close && installDialogEl.open) {
+    installDialogEl.close();
+  } else {
+    installDialogEl.removeAttribute("open");
+  }
+}
+
+function setInstallRunning(isRunning) {
+  installButton.disabled = isRunning;
+  installDialogCloseEl.disabled = isRunning;
+  installDialogCloseButtonEl.disabled = isRunning;
+}
+
+function installPhaseText(job) {
+  if (job.status === "completed") {
+    return t("installCompleted");
+  }
+  if (job.status === "failed") {
+    return `${t("installFailed")}: ${job.error || ""}`.trim();
+  }
+  const phaseKeys = {
+    saving: "installSaving",
+    building: "installBuilding",
+    transferring: "installTransferring"
+  };
+  return t(phaseKeys[job.phase] || "installSaving");
+}
+
+function renderInstallSteps(job) {
+  const steps = ["saving", "building", "transferring"];
+  const activeIndex = steps.indexOf(job.phase);
+  document.querySelectorAll("[data-install-step]").forEach((element) => {
+    const stepIndex = steps.indexOf(element.dataset.installStep);
+    element.classList.remove("active", "done", "failed");
+    if (job.status === "completed") {
+      element.classList.add("done");
+    } else if (job.status === "failed") {
+      if (stepIndex < activeIndex) {
+        element.classList.add("done");
+      } else if (stepIndex === activeIndex || activeIndex === -1) {
+        element.classList.add("failed");
+      }
+    } else if (stepIndex < activeIndex) {
+      element.classList.add("done");
+    } else if (stepIndex === activeIndex) {
+      element.classList.add("active");
+    }
+  });
+}
+
+function renderInstallJob(job) {
+  installPhaseEl.textContent = installPhaseText(job);
+  installOutputEl.textContent = job.output || "";
+  installOutputEl.scrollTop = installOutputEl.scrollHeight;
+  renderInstallSteps(job);
+  setInstallRunning(job.status === "running");
+}
+
+function startInstallPolling(jobId) {
+  window.clearInterval(installPollTimer);
+  installPollTimer = window.setInterval(() => pollInstallJob(jobId), 900);
+}
+
+async function pollInstallJob(jobId) {
+  try {
+    const response = await requestJson(`/api/watch/install/jobs/${encodeURIComponent(jobId)}`);
+    renderInstallJob(response.job);
+    if (response.job.status !== "running") {
+      window.clearInterval(installPollTimer);
+      installPollTimer = null;
+      activeInstallJobId = null;
+      setStatus(response.job.status === "completed" ? t("installCompleted") : installPhaseText(response.job));
+    }
+  } catch (error) {
+    window.clearInterval(installPollTimer);
+    installPollTimer = null;
+    activeInstallJobId = null;
+    setInstallRunning(false);
+    installPhaseEl.textContent = `${t("installFailed")}: ${error.message}`;
+    setStatus(error.message);
+  }
 }
 
 async function load() {
@@ -2106,6 +2228,47 @@ cancelCodexButton.addEventListener("click", async () => {
   } catch (error) {
     codexOutputEl.textContent = error.message;
     setStatus(error.message);
+  }
+});
+
+installDialogCloseEl.addEventListener("click", closeInstallDialog);
+installDialogCloseButtonEl.addEventListener("click", closeInstallDialog);
+
+installDialogEl.addEventListener("cancel", (event) => {
+  if (activeInstallJobId) {
+    event.preventDefault();
+  }
+});
+
+installButton.addEventListener("click", async () => {
+  showInstallDialog();
+  renderInstallJob({
+    status: "running",
+    phase: "saving",
+    output: "",
+    error: ""
+  });
+  setStatus(t("installSaving"));
+
+  try {
+    const response = await requestJson("/api/watch/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ design })
+    });
+    activeInstallJobId = response.job.id;
+    renderInstallJob(response.job);
+    startInstallPolling(activeInstallJobId);
+  } catch (error) {
+    const failedJob = {
+      status: "failed",
+      phase: "saving",
+      output: "",
+      error: error.message
+    };
+    activeInstallJobId = null;
+    renderInstallJob(failedJob);
+    setStatus(`${t("installFailed")}: ${error.message}`);
   }
 });
 
