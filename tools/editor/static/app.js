@@ -345,6 +345,21 @@ const SIZE_FIELDS_BY_TYPE = {
 
 const ROTATION_STEP_DEG = 15;
 const ROTATION_TYPES = new Set(["bitmap", "ticks", "hand", "text", "dataText", "iconDataText", "hourNumerals"]);
+const DEFAULT_ICON_RESOURCES = {
+  activeMinutes: "IconActiveMinutes",
+  battery: "IconBattery",
+  bodyBattery: "IconBodyBattery",
+  calories: "IconCalories",
+  distance: "IconDistance",
+  floors: "IconFloors",
+  heartRate: "IconHeart",
+  oxygenSaturation: "IconOxygen",
+  respiration: "IconRespiration",
+  steps: "IconSteps",
+  stepGoal: "IconStepGoal",
+  stress: "IconStress",
+  weather: "IconWeather"
+};
 
 const BASIC_PART_TEMPLATES = [
   {
@@ -856,8 +871,52 @@ function iconAssets() {
   return assets.filter((asset) => asset.resourceId);
 }
 
-function defaultIconAsset() {
-  return iconAssets()[0] || null;
+function defaultIconResourceForSource(source) {
+  if (source === "steps" || source === "complicationSteps") {
+    return DEFAULT_ICON_RESOURCES.steps;
+  }
+  if (source === "stepGoal") {
+    return DEFAULT_ICON_RESOURCES.stepGoal;
+  }
+  if (source === "heartRate" || source === "complicationHeartRate") {
+    return DEFAULT_ICON_RESOURCES.heartRate;
+  }
+  if (source === "battery" || source === "batteryInDays" || source === "complicationBattery") {
+    return DEFAULT_ICON_RESOURCES.battery;
+  }
+  if (source === "calories" || source === "complicationCalories") {
+    return DEFAULT_ICON_RESOURCES.calories;
+  }
+  if (source === "distance" || source === "complicationWeeklyRunDistance" || source === "complicationWeeklyBikeDistance") {
+    return DEFAULT_ICON_RESOURCES.distance;
+  }
+  if (source === "floors" || source === "floorsClimbed" || source === "complicationFloorsClimbed") {
+    return DEFAULT_ICON_RESOURCES.floors;
+  }
+  if (source === "activeMinutes" || source === "complicationIntensityMinutes") {
+    return DEFAULT_ICON_RESOURCES.activeMinutes;
+  }
+  if (source === "stress" || source === "complicationStress") {
+    return DEFAULT_ICON_RESOURCES.stress;
+  }
+  if (source === "respiration" || source === "complicationRespirationRate") {
+    return DEFAULT_ICON_RESOURCES.respiration;
+  }
+  if (source === "bodyBattery" || source === "complicationBodyBattery") {
+    return DEFAULT_ICON_RESOURCES.bodyBattery;
+  }
+  if (source === "oxygenSaturation" || source === "complicationPulseOx") {
+    return DEFAULT_ICON_RESOURCES.oxygenSaturation;
+  }
+  if (source.startsWith("weather") || source.startsWith("complicationCurrentWeather") || source.startsWith("complicationForecastWeather")) {
+    return DEFAULT_ICON_RESOURCES.weather;
+  }
+  return DEFAULT_ICON_RESOURCES.steps;
+}
+
+function defaultIconAsset(source) {
+  const resourceId = defaultIconResourceForSource(source || "");
+  return iconAssets().find((asset) => asset.resourceId === resourceId) || iconAssets()[0] || null;
 }
 
 function iconAssetForElement(element) {
@@ -879,6 +938,14 @@ function setIconAsset(element, asset) {
   delete element.icon;
 }
 
+function assignDefaultIconAsset(element, source = element?.source) {
+  const fallback = defaultIconAsset(source);
+  if (fallback) {
+    setIconAsset(element, fallback);
+  }
+  return fallback;
+}
+
 function ensureIconAsset(element) {
   if (!element || element.type !== "iconDataText" || element.iconVisible === false) {
     return null;
@@ -887,11 +954,7 @@ function ensureIconAsset(element) {
   if (selected) {
     return selected;
   }
-  const fallback = defaultIconAsset();
-  if (fallback) {
-    setIconAsset(element, fallback);
-  }
-  return fallback;
+  return assignDefaultIconAsset(element);
 }
 
 async function loadSnapshotList() {
@@ -1923,10 +1986,9 @@ function createDataPart(source) {
   };
 
   if (type === "iconDataText") {
-    const iconAsset = defaultIconAsset();
     element.iconVisible = true;
-    if (iconAsset) {
-      setIconAsset(element, iconAsset);
+    if (assignDefaultIconAsset(element, source)) {
+      element.iconColor = element.color;
     } else {
       element.icon = iconForSource(source);
       element.iconColor = element.color;
@@ -2121,7 +2183,10 @@ function sourceField(target) {
   select.addEventListener("change", () => {
     target.source = select.value;
     if (target.type === "iconDataText" && target.iconVisible !== false) {
-      ensureIconAsset(target);
+      if (!assignDefaultIconAsset(target, select.value)) {
+        target.icon = iconForSource(select.value);
+        target.iconColor = target.color;
+      }
     }
     renderAll();
   });
