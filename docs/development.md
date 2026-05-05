@@ -31,11 +31,14 @@ The current local scripts also look for bundled `tools/ciq-bin/monkeyc.cmd` if `
 ```text
 codex-face/
   design/
+    enum-mappings.json
     face-design.json
     snapshots/
   local/              # ignored user customizations
     design/
+      enum-mappings.json
     resources/
+      drawables/
     snapshots/
     source/
   resources/
@@ -70,6 +73,18 @@ Browser saves and personal Codex customizations use the ignored local design:
 codex-face\local\design\face-design.json
 ```
 
+Enum labels and enum-to-icon mappings are centralized in:
+
+```text
+codex-face\design\enum-mappings.json
+```
+
+Browser enum edits are user customizations and are saved to:
+
+```text
+codex-face\local\design\enum-mappings.json
+```
+
 Do not manually edit generated drawing code:
 
 ```text
@@ -88,6 +103,8 @@ Regenerate the local design with:
 ```powershell
 node .\tools\design\compile-design.js --design .\codex-face\local\design\face-design.json --out .\codex-face\local\source\FaceDesign.mc
 ```
+
+To force a specific enum mapping file, add `--enum-mappings <path>`.
 
 ## Design JSON
 
@@ -124,6 +141,7 @@ When adding a source, update all relevant places:
 
 - `CodexFaceView.mc`
 - `codex-face/design/face-design.json` sample data
+- `codex-face/design/enum-mappings.json` when the source returns enum values
 - `tools/editor/static/app.js` source list and palette behavior
 - `docs/data-sources.md`
 - `docs/data-sources.ja.md`
@@ -142,7 +160,10 @@ Main API endpoints:
 
 - `GET /api/design`
 - `POST /api/design`
+- `GET /api/enum-mappings`
+- `POST /api/enum-mappings`
 - `GET /api/assets`
+- `POST /api/assets`
 - `GET /api/snapshots`
 - `POST /api/snapshots`
 - `GET /api/snapshots/:name`
@@ -158,6 +179,8 @@ Main API endpoints:
 The UI is bilingual. Add new labels to the `I18N` object or override table in `tools/editor/static/app.js`.
 
 The Parts tab shows active parts only. Its `View` toggle is viewer-only and must not mutate `element.visible`; deleting a part is the operation that changes the saved design. The Palette tab lists restorable basic parts plus all supported data sources, supports partial-name filtering, and adds `dataText` or `iconDataText` elements on demand. Keep default `face-design.json` focused on basic visual parts unless a user explicitly asks to ship a data part by default.
+
+The Enum tab edits enum labels and enum-to-icon mappings. Browser saves must write only `codex-face/local/design/enum-mappings.json`. The tab also lets users add PNG/JPG/SVG icons from the browser; the server saves them under `codex-face/local/resources/drawables/` and updates the local `drawables.xml` automatically.
 
 The hour numerals are represented by one `hourNumerals` element. Do not add separate `3`, `6`, `9`, and `12` text elements for the standard numerals.
 
@@ -183,9 +206,11 @@ codex-face\resources\drawables\drawables.xml
 
 Generated or private experiments belong under ignored `codex-face\local\resources\drawables\`. Move only reviewed OSS-suitable assets into `codex-face\resources\drawables\`.
 
+User icon customization should be possible through the browser Enum tab without asking users to edit JavaScript or XML. Local `drawables.xml` contains only local resource entries; normal builds merge it with the tracked template drawable definitions. Local files with the same filename as tracked drawables shadow the tracked file in browser preview and local builds.
+
 ## Build
 
-Build the default target. If `codex-face\local\design\face-design.json` exists, this uses the local design and overlays local source/resources for the build:
+Build the default target. If local design, local enum mappings, or local resources exist, this uses the local customization and overlays local source/resources for the build:
 
 ```powershell
 .\codex-face\scripts\build.ps1 -Device fenix847mm

@@ -60,6 +60,26 @@ Click `Restore` to put a deleted basic part back on the face. Click `Add` to pla
 
 New data parts start near the lower center of the watch face. Select the new part, then use the Adjust tab to change position, color, font, prefix/suffix, icon, and size.
 
+## Enum Tab
+
+Use the Enum tab to edit how enum-backed data sources are displayed. This includes readable labels such as `Partly Cloudy` and icon mappings for weather condition values.
+
+The template defaults live in:
+
+```text
+codex-face\design\enum-mappings.json
+```
+
+When you click `Save enum mappings` in the browser, the editor writes your customization to:
+
+```text
+codex-face\local\design\enum-mappings.json
+```
+
+The tracked template file is not modified by browser saves. If the local enum mapping file exists, normal builds use it. Template builds with `-Template` ignore it.
+
+Icon choices in the Enum tab show actual drawable resources. Template icons come from `codex-face\resources\drawables\`; user icons are added from the browser and are saved under `codex-face\local\resources\drawables\`.
+
 ## Codex Tab
 
 Use this tab to run Codex CLI directly from the local web UI. The browser runner is confined to `codex-face\local\` so it cannot update Git-tracked template files. Write the request, review the command preview, then click `Run Codex`.
@@ -121,6 +141,26 @@ codex-face\local\source\FaceDesign.mc
 
 The tracked `codex-face\design\face-design.json` and `codex-face\source\FaceDesign.mc` remain the OSS template.
 
+Enum mapping saves are separate from face design saves. Use the Enum tab's `Save enum mappings` button when you change enum labels or icon mappings.
+
+## Custom Icons
+
+Use the Enum tab to add user-specific icons. Choose a PNG, JPG, or SVG file, optionally edit the generated `resource id`, then click `Add local icon`. The browser saves the file under:
+
+```text
+codex-face\local\resources\drawables\
+```
+
+The browser also updates this local resource definition automatically:
+
+```text
+codex-face\local\resources\drawables\drawables.xml
+```
+
+You normally do not need to edit JavaScript or XML for icon customization. After upload, the new icon appears in the Enum tab icon library and in enum icon dropdowns.
+
+During a normal local build, the build script merges template drawable definitions with local drawable definitions. If a local file has the same filename as a template drawable file, the local file is used in the browser preview and local build. Template builds with `-Template` ignore local icons.
+
 ## Install To Watch
 
 Click `Install to Watch` to save the current browser face, build the PRG, and transfer it to a connected Garmin watch.
@@ -151,7 +191,7 @@ Preview images are ignored by Git. Review them before sharing because they can s
 
 ## Build After Design Work
 
-After saving the design, build the PRG. If a local design exists, the build uses `codex-face\local\design\face-design.json` by default:
+After saving the design, build the PRG. If a local design or local enum mapping exists, the build uses the local customization by default:
 
 ```powershell
 .\codex-face\scripts\build.ps1 -Device fenix847mm

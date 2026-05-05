@@ -29,6 +29,8 @@ const codexJobs = new Map();
 const installJobs = new Map();
 const MAX_CODEX_OUTPUT = 240000;
 const MAX_INSTALL_OUTPUT = 160000;
+const MAX_ASSET_BYTES = 1024 * 1024;
+const DRAWABLE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".svg"]);
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -94,19 +96,27 @@ function parseXmlAttrs(rawAttrs) {
   return attrs;
 }
 
-function drawableResourceIds(root) {
+function drawableEntries(root) {
   const drawablesXml = path.join(root, "drawables.xml");
-  const resourceIds = new Map();
+  const entries = [];
   if (!fs.existsSync(drawablesXml)) {
-    return resourceIds;
+    return entries;
   }
 
   const xml = fs.readFileSync(drawablesXml, "utf8");
   for (const match of xml.matchAll(/<bitmap\b([^>]*)\/?>/gi)) {
     const attrs = parseXmlAttrs(match[1] || "");
     if (attrs.id && attrs.filename) {
-      resourceIds.set(attrs.filename, attrs.id);
+      entries.push({ ...attrs });
     }
+  }
+  return entries;
+}
+
+function drawableResourceIds(root) {
+  const resourceIds = new Map();
+  for (const entry of drawableEntries(root)) {
+    resourceIds.set(entry.filename, entry.id);
   }
   return resourceIds;
 }
@@ -114,7 +124,10 @@ function drawableResourceIds(root) {
 function listAssets() {
   const assets = new Map();
 
-  for (const root of [templateDrawablesRoot, localDrawablesRoot]) {
+  for (const { root, source } of [
+    { root: templateDrawablesRoot, source: "template" },
+    { root: localDrawablesRoot, source: "local" }
+  ]) {
     if (!fs.existsSync(root)) {
       continue;
     }
@@ -123,9 +136,11 @@ function listAssets() {
       if (!/\.(png|jpg|jpeg|svg)$/i.test(name)) {
         continue;
       }
+      const existing = assets.get(name);
       assets.set(name, {
         filename: name,
-        resourceId: resourceIds.get(name) || null,
+        resourceId: resourceIds.get(name) || existing?.resourceId || null,
+        source,
         url: `/drawables/${encodeURIComponent(name)}`
       });
     }
@@ -135,8 +150,140 @@ function listAssets() {
     .sort((a, b) => a.filename.localeCompare(b.filename));
 }
 
+function xmlAttribute(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function writeLocalDrawableEntries(entries) {
+  fs.mkdirSync(localDrawablesRoot, { recursive: true });
+  const lines = [
+    '<drawables xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">'
+  ];
+  for (const entry of entries) {
+    const attrs = { ...entry };
+    const attrText = Object.entries(attrs)
+      .filter(([, value]) => value !== undefined && value !== null && value !== "")
+      .map(([key, value]) => `${key}="${xmlAttribute(value)}"`)
+      .join(" ");
+    lines.push(`    <bitmap ${attrText} />`);
+  }
+  lines.push("</drawables>");
+  fs.writeFileSync(path.join(localDrawablesRoot, "drawables.xml"), `${lines.join("\n")}\n`, "utf8");
+}
+
+function safeDrawableFilename(rawName) {
+  const ext = path.extname(String(rawName || "")).toLowerCase();
+  if (!DRAWABLE_EXTENSIONS.has(ext)) {
+    throw new Error("Icon file must be PNG, JPG, or SVG.");
+  }
+  const stem = path.basename(String(rawName || "icon"), ext)
+    .replace(/[^A-Za-z0-9._-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[.-]+/, "")
+    .slice(0, 70) || "icon";
+  const filename = `${stem}${ext}`;
+  if (filename.toLowerCase() === "drawables.xml") {
+    throw new Error("drawables.xml cannot be uploaded as an icon.");
+  }
+  return filename;
+}
+
+function pascalCase(value) {
+  return String(value || "")
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
+    .join("");
+}
+
+function existingDrawableEntries() {
+  return [
+    ...drawableEntries(templateDrawablesRoot).map((entry) => ({ ...entry, source: "template" })),
+    ...drawableEntries(localDrawablesRoot).map((entry) => ({ ...entry, source: "local" }))
+  ];
+}
+
+function uniqueResourceId(filename, requestedResourceId) {
+  const requested = String(requestedResourceId || "").trim();
+  if (requested) {
+    validateIdentifier(requested, "resource id");
+    const conflicting = existingDrawableEntries().find((entry) => entry.id === requested && entry.filename !== filename);
+    if (conflicting) {
+      throw new Error(`Resource id ${requested} is already used by ${conflicting.filename}.`);
+    }
+    return requested;
+  }
+
+  const base = `Icon${pascalCase(path.basename(filename, path.extname(filename))) || "Custom"}`;
+  const used = new Set(existingDrawableEntries()
+    .filter((entry) => entry.filename !== filename)
+    .map((entry) => entry.id));
+  let candidate = base;
+  let suffix = 2;
+  while (used.has(candidate)) {
+    candidate = `${base}${suffix}`;
+    suffix += 1;
+  }
+  validateIdentifier(candidate, "resource id");
+  return candidate;
+}
+
+function decodeAssetDataUrl(dataUrl, filename) {
+  const match = /^data:([^;,]+);base64,(.+)$/i.exec(String(dataUrl || ""));
+  if (!match) {
+    throw new Error("Icon upload must be a base64 data URL.");
+  }
+  const mime = match[1].toLowerCase();
+  const ext = path.extname(filename).toLowerCase();
+  const valid = (ext === ".svg" && mime === "image/svg+xml")
+    || (ext === ".png" && mime === "image/png")
+    || ((ext === ".jpg" || ext === ".jpeg") && mime === "image/jpeg");
+  if (!valid) {
+    throw new Error("Icon file extension does not match the uploaded image type.");
+  }
+  const buffer = Buffer.from(match[2], "base64");
+  if (buffer.length === 0) {
+    throw new Error("Icon upload is empty.");
+  }
+  if (buffer.length > MAX_ASSET_BYTES) {
+    throw new Error("Icon upload is too large. Use a file up to 1 MB.");
+  }
+  return buffer;
+}
+
+function saveLocalAsset({ filename, resourceId, dataUrl }) {
+  const safeFilename = safeDrawableFilename(filename);
+  const finalResourceId = uniqueResourceId(safeFilename, resourceId);
+  const buffer = decodeAssetDataUrl(dataUrl, safeFilename);
+  fs.mkdirSync(localDrawablesRoot, { recursive: true });
+  const outPath = path.join(localDrawablesRoot, safeFilename);
+  if (!isWithin(localDrawablesRoot, outPath)) {
+    throw new Error("Invalid icon filename.");
+  }
+  fs.writeFileSync(outPath, buffer);
+
+  const localEntries = drawableEntries(localDrawablesRoot).filter((entry) => entry.filename !== safeFilename && entry.id !== finalResourceId);
+  localEntries.push({
+    id: finalResourceId,
+    filename: safeFilename,
+    dithering: "none"
+  });
+  localEntries.sort((a, b) => a.id.localeCompare(b.id));
+  writeLocalDrawableEntries(localEntries);
+
+  return {
+    filename: safeFilename,
+    resourceId: finalResourceId,
+    url: `/drawables/${encodeURIComponent(safeFilename)}`
+  };
+}
+
 function activeUsesLocalCustomization() {
-  return fs.existsSync(localDesignPath) || fs.existsSync(localEnumMappingsPath);
+  return fs.existsSync(localDesignPath) || fs.existsSync(localEnumMappingsPath) || fs.existsSync(localDrawablesRoot);
 }
 
 function activeDesignPath() {
@@ -870,6 +1017,24 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, {
       assets: listAssets()
     });
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/assets") {
+    const raw = await readBody(req);
+    let parsed;
+    try {
+      parsed = raw ? JSON.parse(raw) : {};
+      const asset = saveLocalAsset(parsed);
+      return sendJson(res, 200, {
+        ok: true,
+        asset,
+        assets: listAssets(),
+        path: relativeRepoPath(path.join(localDrawablesRoot, asset.filename)),
+        drawablesPath: relativeRepoPath(path.join(localDrawablesRoot, "drawables.xml"))
+      });
+    } catch (error) {
+      return sendJson(res, 400, { ok: false, error: error.message });
+    }
   }
 
   return sendJson(res, 404, { ok: false, error: "Not found" });

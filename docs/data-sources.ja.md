@@ -319,6 +319,14 @@ complicationWheelchairPushes
 complicationLastGolfRoundScore
 ```
 
+## enum とアイコン表示
+
+enum を返す source は描画前に正規化されます。Garmin が数値 enum を返しても、`dataText` は読みやすいラベルを表示し、`iconDataText` は天気などの値に応じた drawable アイコンを表示できます。
+
+テンプレートの enum ラベルとアイコン対応は `codex-face\design\enum-mappings.json` にあります。ブラウザの Enum タブで編集した内容は、ユーザーカスタマイズとして `codex-face\local\design\enum-mappings.json` に保存されます。
+
+ユーザーが追加する PNG/JPG/SVG アイコンは、Enum タブからアップロードします。ファイルは `codex-face\local\resources\drawables\` に保存され、local の `drawables.xml` はサーバーが自動更新します。通常の local ビルドではテンプレートと local の drawable 定義をマージし、`-Template` ビルドでは local アイコンを使いません。
+
 ## アイコン
 
-Garmin は、サードパーティ watch face が自由に使える汎用の Garmin ヘルスアイコンライブラリを公開していません。Codex Face では `iconDataText` 用のシンプルな描画アイコン（`steps`、`heartRate`、`battery`、`calories`、`distance`、`weather`）または `codex-face/resources/drawables/` に置いたプロジェクト所有の bitmap/vector 素材を使います。
+Garmin は、サードパーティ watch face が自由に使える汎用の Garmin ヘルスアイコンライブラリを公開していません。Codex Face では `codex-face/resources/drawables/` に置いたプロジェクト所有の bitmap/vector 素材と、`codex-face/local/resources/drawables/` に置いたユーザー local 素材を使います。ユーザー local アイコンはブラウザの Enum タブから追加できます。

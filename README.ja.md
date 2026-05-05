@@ -71,6 +71,8 @@ UI は英語と日本語に対応しています。上部の言語セレクタ�
 - テキスト/データのフォントと Garmin フォントサイズ変更
 - ring の radius、ticks の radius/length、針の length/width、bitmap サイズ、アイコンサイズなどの変更
 - 時計の数字パーツを 3/6/9/12、全数字、非表示、カスタムから設定
+- enum の表示ラベルと enum からアイコンへの対応を編集
+- ユーザー local の PNG/JPG/SVG アイコンをブラウザから追加
 - 2 から 32 分割のグリッド表示
 - グリッドへのスナップ
 - 現在のフェイスをビルドして、接続中の Garmin ウォッチへ出力
@@ -87,7 +89,7 @@ UI は英語と日本語に対応しています。上部の言語セレクタ�
 .\codex-face\scripts\build.ps1 -Device fenix847mm
 ```
 
-`codex-face\local\design\face-design.json` がある場合、ビルドスクリプトはそれを使い、次を再生成します。
+local デザイン、local enum 対応、または local resources がある場合、ビルドスクリプトは local カスタマイズを使い、次を再生成します。
 
 ```text
 codex-face\local\source\FaceDesign.mc
@@ -128,6 +130,8 @@ Garmin ウォッチを USB 接続してから実行します。
 ヘルスデータや天気データはユーザーの実機上で実行時に読み取ります。スクリーンショット、スナップショット、ログなどを手動で保存しない限り、リポジトリには入りません。
 
 ブラウザの `Codex` タブは `codex-face/local/` に閉じ込められており、Git 管理されるテンプレートファイルを更新できません。各 Codex ジョブは `codex-face/logs/codex-jobs/` にローカルデバッグログを書き出し、このディレクトリは Git で無視されます。
+
+ブラウザで保存したデザイン、enum 対応、ユーザー追加アイコンは `codex-face/local/` 配下に残ります。ユーザー追加アイコンは `codex-face/local/resources/drawables/` に保存され、Git で無視されます。
 
 Git 管理外にするもの:
 

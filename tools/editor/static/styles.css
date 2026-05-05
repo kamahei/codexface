@@ -203,6 +203,88 @@ h2 {
   margin-top: 12px;
 }
 
+.enum-assets {
+  border: 1px solid #293545;
+  border-radius: 6px;
+  background: #151c25;
+  padding: 10px;
+}
+
+.enum-assets h3 {
+  margin: 0 0 8px;
+  color: #eef3f8;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.asset-upload {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.asset-upload .field {
+  margin-bottom: 0;
+}
+
+.asset-upload input[type="file"] {
+  padding-top: 6px;
+}
+
+.enum-assets-note {
+  margin-top: 8px;
+  color: #93a1b2;
+  font-size: 12px;
+}
+
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.asset-item {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  gap: 2px 6px;
+  align-items: center;
+  padding: 6px;
+  border: 1px solid #243040;
+  border-radius: 6px;
+  background: #0f151d;
+}
+
+.asset-item img {
+  grid-row: 1 / 3;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.asset-item span,
+.asset-item small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asset-item span {
+  color: #eef3f8;
+  font-size: 12px;
+}
+
+.asset-item small {
+  color: #93a1b2;
+  font-size: 11px;
+}
+
 .enum-group {
   border: 1px solid #293545;
   border-radius: 6px;
@@ -694,6 +776,10 @@ input[type="checkbox"] {
   }
 
   .install-steps {
+    grid-template-columns: 1fr;
+  }
+
+  .asset-upload {
     grid-template-columns: 1fr;
   }
 }

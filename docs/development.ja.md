@@ -31,11 +31,14 @@ openssl version
 ```text
 codex-face/
   design/
+    enum-mappings.json
     face-design.json
     snapshots/
   local/              # Git 管理外のユーザーカスタマイズ
     design/
+      enum-mappings.json
     resources/
+      drawables/
     snapshots/
     source/
   resources/
@@ -70,6 +73,18 @@ codex-face\design\face-design.json
 codex-face\local\design\face-design.json
 ```
 
+enum のラベルと enum からアイコンへの対応は次で一元管理します。
+
+```text
+codex-face\design\enum-mappings.json
+```
+
+ブラウザで enum を編集した内容は、ユーザーカスタマイズとして次に保存します。
+
+```text
+codex-face\local\design\enum-mappings.json
+```
+
 生成された描画コードは手で編集しません。
 
 ```text
@@ -88,6 +103,8 @@ local デザインの再生成:
 ```powershell
 node .\tools\design\compile-design.js --design .\codex-face\local\design\face-design.json --out .\codex-face\local\source\FaceDesign.mc
 ```
+
+特定の enum 対応ファイルを使う場合は `--enum-mappings <path>` を追加します。
 
 ## デザイン JSON
 
@@ -124,6 +141,7 @@ codex-face\source\CodexFaceView.mc
 
 - `CodexFaceView.mc`
 - `codex-face/design/face-design.json` の sample
+- enum 値を返す source の場合は `codex-face/design/enum-mappings.json`
 - `tools/editor/static/app.js` の source list と palette behavior
 - `docs/data-sources.md`
 - `docs/data-sources.ja.md`
@@ -142,7 +160,10 @@ node .\tools\editor\server.js
 
 - `GET /api/design`
 - `POST /api/design`
+- `GET /api/enum-mappings`
+- `POST /api/enum-mappings`
 - `GET /api/assets`
+- `POST /api/assets`
 - `GET /api/snapshots`
 - `POST /api/snapshots`
 - `GET /api/snapshots/:name`
@@ -158,6 +179,8 @@ node .\tools\editor\server.js
 UI は英語と日本語に対応しています。新しいラベルを追加する場合は `tools/editor/static/app.js` の `I18N` または override table に追加します。
 
 パーツタブは使用中パーツのみを表示します。`表示` トグルはビューワー専用で、`element.visible` を変更してはいけません。保存デザインを変える操作はパーツ削除です。パレットタブは復元可能な基本パーツと対応データソースをすべて表示し、名前の一部でフィルタでき、必要に応じて `dataText` または `iconDataText` を追加します。ユーザーが明示しない限り、既定の `face-design.json` は基本的な見た目のパーツ中心に保ちます。
+
+Enum タブは enum の表示ラベルと enum からアイコンへの対応を編集します。ブラウザ保存は `codex-face/local/design/enum-mappings.json` だけに書き込みます。ユーザーは PNG/JPG/SVG アイコンをブラウザから追加でき、サーバーは `codex-face/local/resources/drawables/` への保存と local `drawables.xml` の更新を自動で行います。
 
 時計の数字は 1 つの `hourNumerals` element で表します。標準の 3/6/9/12 表示のために、`3`、`6`、`9`、`12` の個別 text element を追加しないでください。
 
@@ -183,9 +206,11 @@ codex-face\resources\drawables\drawables.xml
 
 生成画像や個人的な試作素材は、Git 管理外の `codex-face\local\resources\drawables\` に置きます。OSS 利用可能で個人情報を含まないと確認できた素材だけを `codex-face\resources\drawables\` に移してください。
 
+ユーザー向けのアイコンカスタマイズは、JavaScript や XML を手で編集しなくてもブラウザの Enum タブからできる状態を保ちます。local `drawables.xml` には local resource だけを書き、通常ビルドでテンプレートの drawable 定義とマージします。同名ファイルが local にある場合は、ブラウザプレビューと local ビルドで local ファイルを優先します。
+
 ## ビルド
 
-既定ターゲットのビルドです。`codex-face\local\design\face-design.json` がある場合は local デザインを使い、local の source/resources を重ねてビルドします。
+既定ターゲットのビルドです。local デザイン、local enum 対応、または local resources がある場合は local カスタマイズを使い、local の source/resources を重ねてビルドします。
 
 ```powershell
 .\codex-face\scripts\build.ps1 -Device fenix847mm

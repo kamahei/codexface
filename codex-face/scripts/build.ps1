@@ -18,6 +18,7 @@ $LocalRoot = Join-Path $ProjectRoot "local"
 $LocalDesignPath = Join-Path $LocalRoot "design\face-design.json"
 $LocalGeneratedPath = Join-Path $LocalRoot "source\FaceDesign.mc"
 $LocalEnumMappingsPath = Join-Path $LocalRoot "design\enum-mappings.json"
+$LocalResourcesPath = Join-Path $LocalRoot "resources"
 
 function Test-PathUnderRoot {
     param(
@@ -31,6 +32,55 @@ function Test-PathUnderRoot {
     return $fullPath.Equals($fullRoot, [System.StringComparison]::OrdinalIgnoreCase) -or $fullPath.StartsWith("$fullRoot$([System.IO.Path]::DirectorySeparatorChar)", [System.StringComparison]::OrdinalIgnoreCase)
 }
 
+function Escape-XmlAttribute {
+    param([string]$Value)
+    return [System.Security.SecurityElement]::Escape($Value)
+}
+
+function Merge-DrawablesXml {
+    param(
+        [Parameter(Mandatory = $true)][string]$TemplateXmlPath,
+        [Parameter(Mandatory = $true)][string]$LocalXmlPath,
+        [Parameter(Mandatory = $true)][string]$OutputXmlPath
+    )
+
+    $Entries = [ordered]@{}
+    foreach ($XmlPath in @($TemplateXmlPath, $LocalXmlPath)) {
+        if (!(Test-Path -LiteralPath $XmlPath)) {
+            continue
+        }
+        [xml]$Xml = Get-Content -LiteralPath $XmlPath -Raw
+        foreach ($Bitmap in @($Xml.drawables.bitmap)) {
+            if (!$Bitmap.id -or !$Bitmap.filename) {
+                continue
+            }
+            $Attrs = [ordered]@{
+                id = [string]$Bitmap.id
+                filename = [string]$Bitmap.filename
+            }
+            if ($Bitmap.dithering) {
+                $Attrs.dithering = [string]$Bitmap.dithering
+            }
+            foreach ($Attr in $Bitmap.Attributes) {
+                if ($Attrs.Contains($Attr.Name)) {
+                    continue
+                }
+                $Attrs[$Attr.Name] = [string]$Attr.Value
+            }
+            $Entries[[string]$Bitmap.id] = $Attrs
+        }
+    }
+
+    $Lines = New-Object System.Collections.Generic.List[string]
+    $Lines.Add('<drawables xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">')
+    foreach ($Entry in $Entries.Values) {
+        $AttrText = ($Entry.GetEnumerator() | ForEach-Object { "$($_.Key)=""$(Escape-XmlAttribute $_.Value)""" }) -join " "
+        $Lines.Add("    <bitmap $AttrText />")
+    }
+    $Lines.Add("</drawables>")
+    [System.IO.File]::WriteAllText($OutputXmlPath, ($Lines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+}
+
 $BundledJavaPath = "C:\Program Files\Eclipse Adoptium\jdk-17.0.18.8-hotspot\bin"
 if (!(Get-Command java -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $BundledJavaPath "java.exe"))) {
     $env:PATH = "$BundledJavaPath;$env:PATH"
@@ -41,7 +91,7 @@ if (!$node) {
     throw "node was not found. Install Node.js or add node.exe to PATH."
 }
 
-$UseLocalDesign = (!$Template -and ((Test-Path -LiteralPath $LocalDesignPath) -or (Test-Path -LiteralPath $LocalEnumMappingsPath)))
+$UseLocalDesign = (!$Template -and ((Test-Path -LiteralPath $LocalDesignPath) -or (Test-Path -LiteralPath $LocalEnumMappingsPath) -or (Test-Path -LiteralPath $LocalResourcesPath)))
 $JunglePath = Join-Path $ProjectRoot "monkey.jungle"
 
 if ($UseLocalDesign) {
@@ -78,6 +128,12 @@ if ($UseLocalDesign) {
         if ($LocalResourceItems) {
             Copy-Item -LiteralPath $LocalResourceItems.FullName -Destination $BuildResourcesRoot -Recurse -Force
         }
+    }
+    $TemplateDrawablesXml = Join-Path $ProjectRoot "resources\drawables\drawables.xml"
+    $LocalDrawablesXml = Join-Path $LocalResourcesRoot "drawables\drawables.xml"
+    $BuildDrawablesXml = Join-Path $BuildResourcesRoot "drawables\drawables.xml"
+    if (Test-Path -LiteralPath $LocalDrawablesXml) {
+        Merge-DrawablesXml -TemplateXmlPath $TemplateDrawablesXml -LocalXmlPath $LocalDrawablesXml -OutputXmlPath $BuildDrawablesXml
     }
 
     $JunglePath = Join-Path $BuildRoot "monkey.jungle"

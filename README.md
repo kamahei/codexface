@@ -71,6 +71,8 @@ Main features:
 - Change text/data fonts and Garmin font sizes
 - Change size fields such as ring radius, tick radius/length, hand length/width, bitmap size, and icon size
 - Configure the hour numeral part as 3/6/9/12, all numbers, no numbers, or a custom set
+- Edit enum labels and enum-to-icon mappings
+- Add user-local PNG/JPG/SVG icons from the browser
 - Show a 2 to 32 division grid
 - Snap positions to the grid
 - Build the current face and install it to a connected Garmin watch
@@ -87,7 +89,7 @@ Build a PRG for the default tactix 8 / fēnix 8 47 mm target:
 .\codex-face\scripts\build.ps1 -Device fenix847mm
 ```
 
-If `codex-face\local\design\face-design.json` exists, the build script uses it and regenerates:
+If local design, local enum mappings, or local resources exist, the build script uses the local customization and regenerates:
 
 ```text
 codex-face\local\source\FaceDesign.mc
@@ -128,6 +130,8 @@ Do not commit personal data. This repository should contain only source code, pu
 Runtime health/weather values are read on the user's device. They are not committed unless someone manually exports screenshots, snapshots, or logs containing private data.
 
 The browser `Codex` tab is confined to `codex-face/local/` so it cannot update Git-tracked template files. Each Run Codex job writes a local debug log under `codex-face/logs/codex-jobs/`, and that directory is ignored by Git. Job output is not written to tracked files.
+
+Browser saves for design, enum mappings, and user-added icons stay under `codex-face/local/`. User icons are saved to `codex-face/local/resources/drawables/` and are ignored by Git.
 
 Ignored local/private files include:
 

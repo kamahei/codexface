@@ -60,6 +60,26 @@ UI は英語と日本語に対応しています。上部の言語セレクタ�
 
 新しいデータパーツは時計の下寄り中央に追加されます。追加後は調整タブで位置、色、フォント、prefix/suffix、アイコン、サイズを変更します。
 
+## Enumタブ
+
+Enum タブでは、enum 値を返すデータソースの表示を編集できます。たとえば天気 condition の数値を `Partly Cloudy` のような文字列にしたり、値に応じたアイコンに対応付けたりできます。
+
+テンプレートの既定値は次にあります。
+
+```text
+codex-face\design\enum-mappings.json
+```
+
+ブラウザで `Enum対応を保存` を押すと、ユーザーカスタマイズとして次に保存します。
+
+```text
+codex-face\local\design\enum-mappings.json
+```
+
+ブラウザ保存では Git 管理されるテンプレートは変更しません。local の enum 対応がある場合、通常ビルドはそれを使います。`-Template` ビルドでは local の enum 対応を使いません。
+
+ユーザー用アイコンは Enum タブから PNG/JPG/SVG を追加します。ファイルは `codex-face\local\resources\drawables\` に保存され、local の `drawables.xml` は自動更新されます。追加後はアイコン一覧と enum のアイコン選択欄に表示されます。
+
 ## Codexタブ
 
 このタブでは、ローカル Web UI から直接 Codex CLI を実行できます。ブラウザ runner は `codex-face\local\` に閉じ込められているため、Git 管理されるテンプレートファイルを更新できません。依頼内容を書き、コマンドプレビューを確認してから `Codexを実行` を押します。
@@ -121,6 +141,26 @@ codex-face\local\source\FaceDesign.mc
 
 Git 管理される `codex-face\design\face-design.json` と `codex-face\source\FaceDesign.mc` は OSS テンプレートとして残します。
 
+enum の表示ラベルやアイコン対応の保存は、フェイスデザインの保存とは別です。Enum タブで変更した場合は、Enum タブの保存ボタンを使います。
+
+## カスタムアイコン
+
+ユーザー固有のアイコンは、ブラウザの Enum タブから追加します。PNG/JPG/SVG ファイルを選び、必要なら自動生成された `resource id` を変更して、`local アイコンを追加` を押します。
+
+保存先:
+
+```text
+codex-face\local\resources\drawables\
+```
+
+local の resource 定義もサーバーが自動更新します。
+
+```text
+codex-face\local\resources\drawables\drawables.xml
+```
+
+通常は JavaScript や XML を手で編集する必要はありません。通常の local ビルドではテンプレートの drawable 定義と local の drawable 定義をマージします。同名ファイルが local にある場合は、ブラウザプレビューと local ビルドで local ファイルを優先します。`-Template` ビルドでは local アイコンを使いません。
+
 ## 時計へ出力
 
 `時計へ出力` を押すと、現在のブラウザ上のフェイスを保存し、PRG をビルドして、接続中の Garmin ウォッチへ転送します。
@@ -151,7 +191,7 @@ codex-face\previews\latest.png
 
 ## デザイン後のビルド
 
-デザインを保存したあと、PRG を作ります。local デザインがある場合、通常ビルドは `codex-face\local\design\face-design.json` を使います。
+デザインを保存したあと、PRG を作ります。local デザイン、local enum 対応、または local resources がある場合、通常ビルドは local カスタマイズを使います。
 
 ```powershell
 .\codex-face\scripts\build.ps1 -Device fenix847mm

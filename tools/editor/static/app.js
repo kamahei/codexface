@@ -289,6 +289,37 @@ for (const [language, messages] of Object.entries(I18N_OVERRIDES)) {
   I18N[language] = { ...(I18N[language] || {}), ...messages };
 }
 
+const I18N_LOCAL_RESOURCE_OVERRIDES = {
+  en: {
+    iconLibrary: "Icon Library",
+    iconFile: "icon file",
+    iconResourceId: "resource id",
+    iconResourceIdPlaceholder: "IconMyWeather",
+    uploadIcon: "Add local icon",
+    iconUploaded: "Local icon added",
+    iconUploadRequired: "Choose an icon file first",
+    localIconLocation: "Local icons are saved under codex-face/local/resources/drawables",
+    assetSourceLocal: "local",
+    assetSourceTemplate: "template"
+  },
+  ja: {
+    iconLibrary: "アイコンライブラリ",
+    iconFile: "アイコンファイル",
+    iconResourceId: "resource id",
+    iconResourceIdPlaceholder: "IconMyWeather",
+    uploadIcon: "local アイコンを追加",
+    iconUploaded: "local アイコンを追加しました",
+    iconUploadRequired: "先にアイコンファイルを選択してください",
+    localIconLocation: "local アイコンは codex-face/local/resources/drawables に保存されます",
+    assetSourceLocal: "local",
+    assetSourceTemplate: "template"
+  }
+};
+
+for (const [language, messages] of Object.entries(I18N_LOCAL_RESOURCE_OVERRIDES)) {
+  I18N[language] = { ...(I18N[language] || {}), ...messages };
+}
+
 let currentLanguage = localStorage.getItem("codex-face-language") || (navigator.language.startsWith("ja") ? "ja" : "en");
 
 function t(key) {
@@ -865,6 +896,36 @@ async function requestJson(url, options) {
   return json;
 }
 
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error || new Error("Failed to read icon file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function pascalCase(value) {
+  return String(value || "")
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
+    .join("");
+}
+
+function resourceIdCandidateFromFilename(filename) {
+  const stem = String(filename || "custom")
+    .replace(/\.[^.]+$/u, "")
+    .replace(/^[.-]+/, "");
+  return `Icon${pascalCase(stem) || "Custom"}`;
+}
+
+async function reloadAssets() {
+  const assetResponse = await requestJson("/api/assets");
+  assets = assetResponse.assets || [];
+  await preloadAssets();
+}
+
 function showInstallDialog() {
   if (installDialogEl.showModal && !installDialogEl.open) {
     installDialogEl.showModal();
@@ -969,11 +1030,9 @@ async function reloadDesignState() {
   await loadEnumMappings();
   design = await requestJson("/api/design");
   normalizeWeatherConditionParts();
-  const assetResponse = await requestJson("/api/assets");
-  assets = assetResponse.assets || [];
   selectedId = firstSelectablePart()?.id || null;
   undoStack = [];
-  await preloadAssets();
+  await reloadAssets();
   await loadSnapshotList();
 }
 
@@ -999,6 +1058,28 @@ async function preloadAssets() {
 
 function iconAssets() {
   return assets.filter((asset) => asset.resourceId);
+}
+
+async function uploadLocalIcon(fileInput, resourceInput) {
+  const file = fileInput.files?.[0] || null;
+  if (!file) {
+    setStatus(t("iconUploadRequired"));
+    return;
+  }
+  const dataUrl = await readFileAsDataUrl(file);
+  const result = await requestJson("/api/assets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      filename: file.name,
+      resourceId: resourceInput.value.trim(),
+      dataUrl
+    })
+  });
+  assets = result.assets || assets;
+  await preloadAssets();
+  renderAll();
+  setStatus(`${t("iconUploaded")}: ${result.asset.resourceId}`);
 }
 
 function normalizeWeatherConditionParts() {
@@ -2147,11 +2228,89 @@ function renderPalette() {
   }
 }
 
+function renderEnumAssetPanel() {
+  const section = document.createElement("section");
+  section.className = "enum-assets";
+
+  const heading = document.createElement("h3");
+  heading.textContent = t("iconLibrary");
+  section.append(heading);
+
+  const upload = document.createElement("div");
+  upload.className = "asset-upload";
+
+  const fileField = document.createElement("label");
+  fileField.className = "field stacked";
+  const fileLabel = document.createElement("span");
+  fileLabel.textContent = t("iconFile");
+  const fileInput = document.createElement("input");
+  fileInput.type = "file";
+  fileInput.accept = ".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg";
+  fileField.append(fileLabel, fileInput);
+
+  const resourceField = document.createElement("label");
+  resourceField.className = "field stacked";
+  const resourceLabel = document.createElement("span");
+  resourceLabel.textContent = t("iconResourceId");
+  const resourceInput = document.createElement("input");
+  resourceInput.type = "text";
+  resourceInput.placeholder = t("iconResourceIdPlaceholder");
+  resourceField.append(resourceLabel, resourceInput);
+
+  const uploadButton = document.createElement("button");
+  uploadButton.type = "button";
+  uploadButton.textContent = t("uploadIcon");
+
+  fileInput.addEventListener("change", () => {
+    if (!resourceInput.value.trim() && fileInput.files?.[0]) {
+      resourceInput.value = resourceIdCandidateFromFilename(fileInput.files[0].name);
+    }
+  });
+  uploadButton.addEventListener("click", async () => {
+    uploadButton.disabled = true;
+    try {
+      await uploadLocalIcon(fileInput, resourceInput);
+    } catch (error) {
+      setStatus(error.message);
+    } finally {
+      uploadButton.disabled = false;
+    }
+  });
+
+  upload.append(fileField, resourceField, uploadButton);
+  section.append(upload);
+
+  const note = document.createElement("div");
+  note.className = "enum-assets-note";
+  note.textContent = t("localIconLocation");
+  section.append(note);
+
+  const grid = document.createElement("div");
+  grid.className = "asset-grid";
+  for (const asset of iconAssets()) {
+    const item = document.createElement("div");
+    item.className = "asset-item";
+    const preview = document.createElement("img");
+    preview.src = asset.url;
+    preview.alt = asset.resourceId;
+    const name = document.createElement("span");
+    name.textContent = asset.resourceId;
+    const source = document.createElement("small");
+    source.textContent = asset.source === "local" ? t("assetSourceLocal") : t("assetSourceTemplate");
+    item.append(preview, name, source);
+    grid.append(item);
+  }
+  section.append(grid);
+  return section;
+}
+
 function renderEnumEditor() {
   if (!enumEditorEl) {
     return;
   }
   enumEditorEl.innerHTML = "";
+  enumEditorEl.append(renderEnumAssetPanel());
+
   const location = document.createElement("div");
   location.className = "empty-state";
   location.textContent = `${t("enumMappingsPath")}: ${enumMappingsPath || "-"}`;
@@ -2187,13 +2346,16 @@ function renderEnumEditor() {
       noneOption.value = "";
       noneOption.textContent = "-";
       iconSelect.append(noneOption);
-      for (const iconKey of Object.keys(ENUM_ICON_RESOURCES).sort()) {
+      for (const asset of iconAssets()) {
+        if (!asset.resourceId) {
+          continue;
+        }
         const option = document.createElement("option");
-        option.value = iconKey;
-        option.textContent = `${iconKey} (${ENUM_ICON_RESOURCES[iconKey]})`;
+        option.value = asset.resourceId;
+        option.textContent = `${asset.resourceId} (${asset.filename})`;
         iconSelect.append(option);
       }
-      iconSelect.value = entry.icon || "";
+      iconSelect.value = entry.resourceId || ENUM_ICON_RESOURCES[entry.icon] || "";
 
       const preview = document.createElement("div");
       preview.className = "enum-icon-preview";
@@ -2210,9 +2372,11 @@ function renderEnumEditor() {
       };
       iconSelect.addEventListener("change", () => {
         if (iconSelect.value) {
-          entry.icon = iconSelect.value;
+          entry.resourceId = iconSelect.value;
+          delete entry.icon;
         } else {
           delete entry.icon;
+          delete entry.resourceId;
         }
         updatePreview();
         renderCanvas();

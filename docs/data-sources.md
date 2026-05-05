@@ -8,7 +8,7 @@ Codex Face aims to expose the data available to a third-party Connect IQ watch f
 
 Values can still show `--` when the device, firmware, simulator, permission, cache state, or user setting does not provide that value.
 
-Enum-backed sources are normalized before drawing. If Garmin returns a numeric enum value, `dataText` renders a readable label, and `iconDataText` can use a source-aware drawn icon for weather conditions instead of showing the raw number.
+Enum-backed sources are normalized before drawing. If Garmin returns a numeric enum value, `dataText` renders a readable label, and `iconDataText` can use a source-aware drawable icon for weather conditions instead of showing the raw number. Template enum labels and icon mappings live in `codex-face/design/enum-mappings.json`; browser edits are saved as user customization in `codex-face/local/design/enum-mappings.json`.
 
 Official references:
 
@@ -321,4 +321,4 @@ complicationLastGolfRoundScore
 
 ## Icons
 
-Garmin does not expose a general built-in Garmin health icon library for third-party watch faces. Codex Face uses simple drawn vector icons for `iconDataText` (`steps`, `heartRate`, `battery`, `calories`, `distance`, `weather`) or project-owned bitmap/vector assets under `codex-face/resources/drawables/`.
+Garmin does not expose a general built-in Garmin health icon library for third-party watch faces. Codex Face uses project-owned bitmap/vector assets under `codex-face/resources/drawables/` and user-local assets under `codex-face/local/resources/drawables/`. Users can add local PNG/JPG/SVG icons from the browser Enum tab; the server updates the local drawable resource definition automatically. Normal local builds merge template and local drawable definitions, while `-Template` builds ignore local icons.
